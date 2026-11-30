@@ -1,4 +1,4 @@
-library(testthat)
-library(ghqCpp)
+library(package = testthat)
+library(package = ghqCpp)
 
-test_check("ghqCpp")
+test_check(package = "ghqCpp")

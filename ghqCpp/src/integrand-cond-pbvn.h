@@ -1,7 +1,7 @@
 #ifndef INTEGRAND_COND_PBVN_H
 #define INTEGRAND_COND_PBVN_H
 
-#include "ghq.h"
+#include <ghqCpp/ghq.h>
 
 namespace ghqCpp {
 

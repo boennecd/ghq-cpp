@@ -1,13 +1,15 @@
-#include "ghq.h"
-#include "ghq-lp-utils.h"
+#ifndef GHQCPP_GHQ_IMPL_H
+#define GHQCPP_GHQ_IMPL_H
+
+#include "blas.h"
 
 namespace ghqCpp {
 
-adaptive_problem::mode_problem::mode_problem
+inline adaptive_problem::mode_problem::mode_problem
   (ghq_problem const &problem, simple_mem_stack<double> &mem):
   problem{problem}, mem{mem} { }
 
-double adaptive_problem::mode_problem::func(double const *val){
+inline double adaptive_problem::mode_problem::func(double const *val){
   double out{};
   for(PSQN::psqn_uint i = 0; i < size(); ++i)
     out += val[i] * val[i];
@@ -16,7 +18,7 @@ double adaptive_problem::mode_problem::func(double const *val){
   return out;
 }
 
-double adaptive_problem::mode_problem::grad
+inline double adaptive_problem::mode_problem::grad
   (double const * __restrict__ val, double * __restrict__ gr){
   double const out{-problem.log_integrand_grad(val, gr, mem)};
   std::for_each(gr, gr + size(), [](double &res){ res *= -1; });
@@ -31,7 +33,7 @@ double adaptive_problem::mode_problem::grad
   return out + extra_term;
 }
 
-adaptive_problem::adaptive_problem
+inline adaptive_problem::adaptive_problem
   (ghq_problem const &problem, simple_mem_stack<double> &mem,
    double const rel_eps, PSQN::psqn_uint const max_it, double const c1,
    double const c2, double const gr_tol):
@@ -75,7 +77,7 @@ adaptive_problem::adaptive_problem
     }
   }
 
-void adaptive_problem::eval
+inline void adaptive_problem::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
   /// transform the points
@@ -89,9 +91,9 @@ void adaptive_problem::eval
     int const m = n_points, n = n_vars();
     constexpr double const alpha{1};
     constexpr char const c_R{'R'}, c_U{'U'}, c_N{'N'};
-    F77_CALL(dtrmm)
+    detail::triangular_multiply
       (&c_R, &c_U, &c_N, &c_N, &m, &n, &alpha, C.memptr(), &n,
-       points_trans, &m, 1, 1, 1, 1);
+       points_trans, &m);
   }
 
   // add the mode
@@ -123,14 +125,14 @@ void adaptive_problem::eval
       outs[i + j * n_points] *= fac[i];
 }
 
-void adaptive_problem::post_process
+inline void adaptive_problem::post_process
   (double *res, simple_mem_stack<double> &mem) const {
   problem.post_process(res, mem);
 }
 
 // recursive functions needed for quadrature implementation
-namespace {
-void ghq_fill_fixed
+namespace detail {
+inline void ghq_fill_fixed
   (size_t const lvl, double * const points, double * const weights,
    size_t const n_points, ghq_data const &dat){
   // how many times should we repeat each node?
@@ -152,7 +154,7 @@ void ghq_fill_fixed
     ghq_fill_fixed(lvl - 1, points + n_points, weights, n_points, dat);
 }
 
-void ghq_inner
+inline void ghq_inner
   (double * __restrict__ res, size_t const n_res, double * const outs,
    size_t const lvl, size_t const idx_fix, size_t const n_points,
    size_t const n_vars, double * const points, double const * weights,
@@ -167,9 +169,9 @@ void ghq_inner
     int const i_n_points = n_points, i_n_res = n_res, incxy{1};
     double const alpha{1};
 
-    F77_CALL(dgemv)
+    arma::blas::gemv
       (&trans, &i_n_points, &i_n_res, &alpha, outs, &i_n_points, weights,
-       &incxy, &alpha, res, &incxy, size_t(1));
+       &incxy, &alpha, res, &incxy);
 
     return;
   }
@@ -191,9 +193,9 @@ void ghq_inner
               weights_scaled, problem, dat, mem);
   }
 }
-} // namespace
+} // namespace detail
 
-void ghq
+inline void ghq
   (double * __restrict__ res, ghq_data const &ghq_data_in,
    ghq_problem const &problem, simple_mem_stack<double> &mem,
    size_t const target_size){
@@ -238,17 +240,17 @@ void ghq
 
   // the points matrix has a "fixed part" that never changes and set the
   // corresponding weights
-  ghq_fill_fixed
+  detail::ghq_fill_fixed
     (idx_fix, points + n_points * (n_vars - idx_fix), weights, n_points,
      ghq_data_use);
 
-  ghq_inner(res, n_out, outs, n_vars, idx_fix, n_points, n_vars, points,
+  detail::ghq_inner(res, n_out, outs, n_vars, idx_fix, n_points, n_vars, points,
             weights, problem, ghq_data_use, mem);
 
   problem.post_process(res, mem);
 }
 
-combined_problem::combined_problem
+inline combined_problem::combined_problem
   (std::vector<ghq_problem const *> const &problems):
   problems{problems} {
     if(problems.size() > 0){
@@ -262,7 +264,7 @@ combined_problem::combined_problem
     }
   }
 
-void combined_problem::eval
+inline void combined_problem::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
   double * const __restrict__ scales{mem.get(n_points * (1 + n_out_inner))},
@@ -304,7 +306,7 @@ void combined_problem::eval
   }
 }
 
-double combined_problem::log_integrand
+inline double combined_problem::log_integrand
   (double const *point, simple_mem_stack<double> &mem) const {
   double out{};
   for(auto p : problems)
@@ -312,7 +314,7 @@ double combined_problem::log_integrand
   return out;
 }
 
-double combined_problem::log_integrand_grad
+inline double combined_problem::log_integrand_grad
   (double const *point, double * __restrict__ grad,
    simple_mem_stack<double> &mem) const {
   double * const grad_inner{mem.get(n_vars())};
@@ -328,7 +330,7 @@ double combined_problem::log_integrand_grad
   return out;
 }
 
-void combined_problem::log_integrand_hess
+inline void combined_problem::log_integrand_hess
   (double const *point, double *hess,
    simple_mem_stack<double> &mem) const {
   size_t const n_vars_sq{n_vars() * n_vars()};
@@ -343,7 +345,7 @@ void combined_problem::log_integrand_hess
   }
 }
 
-void combined_problem::post_process
+inline void combined_problem::post_process
 (double *res, simple_mem_stack<double> &mem) const {
   double const integral{res[0]};
   res += 1;
@@ -389,9 +391,9 @@ void rescale_problem<comp_grad>::eval
     int const m = n_points, n = n_vars();
     constexpr double const alpha{1};
     constexpr char const c_R{'R'}, c_U{'U'}, c_N{'N'};
-    F77_CALL(dtrmm)
+    detail::triangular_multiply
       (&c_R, &c_U, &c_N, &c_N, &m, &n, &alpha, Sigma_chol.memptr(), &n,
-       us, &m, 1, 1, 1, 1);
+       us, &m);
   }
 
   inner_problem.eval(us, n_points, outs, mem);
@@ -419,9 +421,9 @@ double * rescale_problem<comp_grad>::rescale
     int const m = 1, n = n_vars();
     constexpr double const alpha{1};
     constexpr char const c_R{'R'}, c_U{'U'}, c_N{'N'};
-    F77_CALL(dtrmm)
+    detail::triangular_multiply
       (&c_R, &c_U, &c_N, &c_N, &m, &n, &alpha, Sigma_chol.memptr(), &n,
-       u, &m, 1, 1, 1, 1);
+       u, &m);
   }
   return u;
 }
@@ -447,9 +449,9 @@ double rescale_problem<comp_grad>::log_integrand_grad
     int const m = 1, n = n_vars();
     constexpr double const alpha{1};
     constexpr char const c_L{'L'}, c_U{'U'}, c_N{'N'};
-    F77_CALL(dtrmm)
+    detail::triangular_multiply
       (&c_L, &c_U, &c_N, &c_N, &n, &m, &alpha, Sigma_chol.memptr(), &n,
-       gr, &n, 1, 1, 1, 1);
+       gr, &n);
   }
 
   return out;
@@ -468,12 +470,12 @@ void rescale_problem<comp_grad>::log_integrand_hess
     int const m = n_vars();
     constexpr double const alpha{1};
     constexpr char const c_R{'R'}, c_U{'U'}, c_N{'N'}, c_T{'T'}, c_L{'L'};
-    F77_CALL(dtrmm)
+    detail::triangular_multiply
       (&c_L, &c_U, &c_N, &c_N, &m, &m, &alpha, Sigma_chol.memptr(), &m,
-       hess, &m, 1, 1, 1, 1);
-    F77_CALL(dtrmm)
+       hess, &m);
+    detail::triangular_multiply
       (&c_R, &c_U, &c_T, &c_N, &m, &m, &alpha, Sigma_chol.memptr(), &m,
-       hess, &m, 1, 1, 1, 1);
+       hess, &m);
   }
 }
 
@@ -505,9 +507,6 @@ void rescale_problem<comp_grad>::post_process
      arma::solve(arma::trimatu(Sigma_chol), outer_int).t());
 }
 
-template class rescale_problem<false>;
-template class rescale_problem<true>;
-
 template<bool comp_grad>
 rescale_shift_problem<comp_grad>::rescale_shift_problem
   (arma::mat const &Sigma, arma::vec const &m, ghq_problem const &inner_problem):
@@ -533,9 +532,9 @@ void rescale_shift_problem<comp_grad>::eval
     int const m = n_points, n = n_vars();
     constexpr double const alpha{1};
     constexpr char const c_R{'R'}, c_U{'U'}, c_N{'N'};
-    F77_CALL(dtrmm)
+    detail::triangular_multiply
       (&c_R, &c_U, &c_N, &c_N, &m, &n, &alpha, Sigma_chol.memptr(), &n,
-       us, &m, 1, 1, 1, 1);
+       us, &m);
   }
 
   for(size_t j = 0; j < n_vars(); ++j)
@@ -573,9 +572,9 @@ double * rescale_shift_problem<comp_grad>::rescale_center
     int const m = 1, n = n_vars();
     constexpr double const alpha{1};
     constexpr char const c_R{'R'}, c_U{'U'}, c_N{'N'};
-    F77_CALL(dtrmm)
+    detail::triangular_multiply
       (&c_R, &c_U, &c_N, &c_N, &m, &n, &alpha, Sigma_chol.memptr(), &n,
-       u, &m, 1, 1, 1, 1);
+       u, &m);
   }
 
   for(size_t i = 0; i < n_vars(); ++i)
@@ -605,9 +604,9 @@ double rescale_shift_problem<comp_grad>::log_integrand_grad
     int const m = 1, n = n_vars();
     constexpr double const alpha{1};
     constexpr char const c_L{'L'}, c_U{'U'}, c_N{'N'};
-    F77_CALL(dtrmm)
+    detail::triangular_multiply
       (&c_L, &c_U, &c_N, &c_N, &n, &m, &alpha, Sigma_chol.memptr(), &n,
-       gr, &n, 1, 1, 1, 1);
+       gr, &n);
   }
 
   return out;
@@ -626,12 +625,12 @@ void rescale_shift_problem<comp_grad>::log_integrand_hess
     int const m = n_vars();
     constexpr double const alpha{1};
     constexpr char const c_R{'R'}, c_U{'U'}, c_N{'N'}, c_T{'T'}, c_L{'L'};
-    F77_CALL(dtrmm)
+    detail::triangular_multiply
       (&c_L, &c_U, &c_N, &c_N, &m, &m, &alpha, Sigma_chol.memptr(), &m,
-       hess, &m, 1, 1, 1, 1);
-    F77_CALL(dtrmm)
+       hess, &m);
+    detail::triangular_multiply
       (&c_R, &c_U, &c_T, &c_N, &m, &m, &alpha, Sigma_chol.memptr(), &m,
-       hess, &m, 1, 1, 1, 1);
+       hess, &m);
   }
 }
 
@@ -670,7 +669,6 @@ void rescale_shift_problem<comp_grad>::post_process
      arma::solve(arma::trimatu(Sigma_chol), outer_int).t());
 }
 
-template class rescale_shift_problem<false>;
-template class rescale_shift_problem<true>;
-
 } // namespace ghqCpp
+
+#endif

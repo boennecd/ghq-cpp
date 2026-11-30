@@ -1,5 +1,6 @@
-#include "integrand-probit-term.h"
-#include "ghq-lp-utils.h"
+#ifndef GHQCPP_INTEGRAND_PROBIT_TERM_IMPL_H
+#define GHQCPP_INTEGRAND_PROBIT_TERM_IMPL_H
+
 #include <algorithm>
 #include "pnorm.h"
 #include "dnorm.h"
@@ -95,7 +96,6 @@ void mixed_probit_term<comp_grad>::log_integrand_hess
                 [&](double &x){ x /= s * s; });
 }
 
-template class mixed_probit_term<false>;
-template class mixed_probit_term<true>;
-
 } // namespace ghqCpp
+
+#endif

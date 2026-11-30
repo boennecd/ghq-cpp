@@ -1,6 +1,6 @@
-#include "integrand-expected-survival.h"
-#include "integrand-mixed-mult-logit-term.h"
-#include "integrand-probit-term.h"
+#include <ghqCpp/integrand-expected-survival.h>
+#include <ghqCpp/integrand-mixed-mult-logit-term.h>
+#include <ghqCpp/integrand-probit-term.h>
 #include "integrand-cond-pbvn.h"
 #include "pbvn.h"
 
@@ -11,9 +11,32 @@ static simple_mem_stack<double> R_mem;
 ghq_data vecs_to_ghq_data(arma::vec const &weights, arma::vec const &nodes){
   if(nodes.size() != weights.size())
     throw std::invalid_argument("nodes.size() != weights.size()");
-  return { &nodes[0], &weights[0], nodes.size() };
+  return { nodes.memptr(), weights.memptr(), nodes.size() };
 }
 
+//' Integrate a Survival Term
+//'
+//' Approximate the expectation of the survival term
+//' \eqn{\exp(-\sum_i w_i \exp(\eta_i + (Mu)_i))}
+//' for a centered normal vector \eqn{u} with covariance \code{Sigma}.
+//'
+//' @param eta Numeric vector of linear predictor offsets.
+//' @param ws Numeric vector of nonnegative weights in the survival term.
+//' @param M Numeric matrix with one row per offset and one column per
+//'   component of the normal vector.
+//' @param Sigma Positive-definite covariance matrix of the normal vector.
+//' @param weights,nodes Numeric weights and nodes of a Gauss-Hermite rule
+//'   for the weight function \eqn{\exp(-x^2)}.
+//' @param target_size Target batch size for integrand evaluations. Each
+//'   batch contains at least one full set of nodes.
+//' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
+//' @return A scalar approximation to the expectation.
+//' @examples
+//' expected_survival_term(
+//'   eta = 0, ws = 1, M = matrix(data = 0), Sigma = matrix(data = 1),
+//'   weights = rep(x = sqrt(x = pi) / 2, times = 2L),
+//'   nodes = c(-1, 1) / sqrt(x = 2)
+//' )
 //' @export
 // [[Rcpp::export("expected_survival_term", rng = false)]]
 double expected_survival_term_to_R
@@ -38,6 +61,35 @@ double expected_survival_term_to_R
   return res[0];
 }
 
+//' Integrate Mixed Multinomial Logit Terms
+//'
+//' Approximate the expectation of a product of multinomial logit
+//' probabilities for a centered normal vector with covariance \code{Sigma}.
+//' The normal vector adds one component to each nonreference category in
+//' every observation. The reference category has a linear predictor of zero.
+//'
+//' @param eta Numeric matrix of linear predictor offsets, with one row per
+//'   nonreference category and one column per observation.
+//' @param which_category Integer vector of observed categories. Use zero
+//'   for the reference category and the row index of \code{eta} for each
+//'   other category.
+//' @param Sigma Positive-definite covariance matrix of the normal vector.
+//' @param weights,nodes Numeric weights and nodes of a Gauss-Hermite rule
+//'   for the weight function \eqn{\exp(-x^2)}.
+//' @param target_size Target batch size for integrand evaluations. Each
+//'   batch contains at least one full set of nodes.
+//' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
+//' @param s Positive scale of the probit term.
+//' @param eta_probit Scalar offset of the probit term.
+//' @param z Numeric vector of probit coefficients for the normal vector.
+//' @param eta_pbvn Numeric vector of two conditional mean offsets.
+//' @param Psi Positive-definite conditional covariance matrix of size two.
+//' @param V Numeric matrix with two rows. It maps the normal vector to the
+//'   conditional mean.
+//' @return A scalar approximation to the expectation.
+//'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
+//'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
+//'   expectation.
 //' @export
 // [[Rcpp::export("mixed_mult_logit_term", rng = false)]]
 double mixed_mult_logit_term_to_R
@@ -64,12 +116,7 @@ double mixed_mult_logit_term_to_R
 }
 
 
-//' Computes the Gradient
-//'
-//' @description
-//' Computes the gradient of the expectation of the multinomial logit factors
-//' with respect to the offsets on the linear predictor scale.
-//'
+//' @rdname mixed_mult_logit_term
 //' @export
 // [[Rcpp::export(rng = false)]]
 Rcpp::NumericVector mixed_mult_logit_term_grad
@@ -99,6 +146,11 @@ Rcpp::NumericVector mixed_mult_logit_term_grad
   return out;
 }
 
+//' @details \code{mixed_mult_logit_n_probit_term()} multiplies the
+//'   integrand by the standard normal distribution function at
+//'   \eqn{(\eta_{\mathrm{probit}} + z^T u)/s}, where \eqn{u} is the
+//'   normal vector.
+//' @rdname mixed_mult_logit_term
 //' @export
 // [[Rcpp::export(rng = false)]]
 double mixed_mult_logit_n_probit_term
@@ -127,6 +179,11 @@ double mixed_mult_logit_n_probit_term
   return res[0];
 }
 
+//' @details \code{mixed_mult_logit_n_cond_pbvn()} multiplies the
+//'   integrand by the probability that a bivariate normal vector
+//'   with mean \eqn{\eta_{\mathrm{pbvn}} + Vu} and covariance \code{Psi}
+//'   has two nonpositive components.
+//' @rdname mixed_mult_logit_term
 //' @export
 // [[Rcpp::export(rng = false)]]
 double mixed_mult_logit_n_cond_pbvn
@@ -155,6 +212,24 @@ double mixed_mult_logit_n_cond_pbvn
   return res[0];
 }
 
+//' Compute a Bivariate Normal Probability
+//'
+//' Compute the probability that both components of a bivariate normal
+//' vector are nonpositive.
+//'
+//' @param mu Numeric vector of two means.
+//' @param Sigma Positive-definite covariance matrix of size two.
+//' @param method Use \code{1L} for the method of Drezner and Wesolowsky
+//'   extended by Genz. Use \code{0L} for Gauss-Legendre quadrature.
+//' @return \code{pbvn()} returns the probability as a scalar.
+//'   \code{pbvn_grad()} returns the two derivatives for \code{mu} followed
+//'   by the four derivatives for \code{Sigma} in column order. Its
+//'   \code{"prob"} attribute gives the probability.
+//' @examples
+//' pbvn(mu = c(0, 0), Sigma = diag(x = 2), method = 1L)
+//' @references
+//' Genz, A. (2004). Numerical computation of rectangular bivariate and
+//' trivariate normal and t probabilities. <doi:10.1023/B:STCO.0000035304.20635.31>.
 //' @export
 // [[Rcpp::export(rng = false)]]
 double pbvn
@@ -170,6 +245,7 @@ double pbvn
   return method == 0 ? pbvn<0>(&mu[0], &Sigma[0]) : pbvn<1>(&mu[0], &Sigma[0]);
 }
 
+//' @rdname pbvn
 //' @export
 // [[Rcpp::export(rng = false)]]
 Rcpp::NumericVector pbvn_grad

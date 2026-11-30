@@ -1,9 +1,11 @@
-#ifndef GHQ_H
-#define GHQ_H
+#ifndef GHQCPP_GHQ_H
+#define GHQCPP_GHQ_H
 
 #include "simple-mem-stack.h"
 #include <RcppArmadillo.h>
 #include <algorithm>
+#include <cmath>
+#include <numeric>
 #include <stdexcept>
 #include <psqn-bfgs.h>
 
@@ -88,7 +90,7 @@ struct ghq_data {
  *
  * The res pointer needs to have enough memory for problem.n_out().
  */
-void ghq
+inline void ghq
   (double * __restrict__ res, ghq_data const &ghq_data_in,
    ghq_problem const &problem, simple_mem_stack<double> &mem,
    size_t const target_size = 128);
@@ -347,5 +349,7 @@ public:
 };
 
 } // namespace ghqCpp
+
+#include "detail/ghq-impl.h"
 
 #endif

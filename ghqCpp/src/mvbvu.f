@@ -1,5 +1,7 @@
-* The file has been altered by Benjamin Christoffersen to soly include the
-* the bivariate normal distribution and only in the extreme case is left.
+* MVBVU from Alan Genz's mvtdstpack, also distributed under GPL-3
+* in mnormt's src/biv-nt.f. See https://CRAN.R-project.org/package=mnormt
+* Benjamin Christoffersen adapted the routine for high correlations
+* and used R's standard normal distribution function.
 *
       DOUBLE PRECISION FUNCTION MVBVU( SH, SK, R )
 *

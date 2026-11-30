@@ -1,5 +1,6 @@
-#include "integrand-mixed-mult-logit-term.h"
-#include "ghq-lp-utils.h"
+#ifndef GHQCPP_INTEGRAND_MIXED_MULT_LOGIT_TERM_IMPL_H
+#define GHQCPP_INTEGRAND_MIXED_MULT_LOGIT_TERM_IMPL_H
+
 
 namespace ghqCpp {
 
@@ -183,7 +184,6 @@ void mixed_mult_logit_term<comp_grad>::log_integrand_hess
   }
 }
 
-template class mixed_mult_logit_term<false>;
-template class mixed_mult_logit_term<true>;
-
 } // namespace ghqCpp
+
+#endif

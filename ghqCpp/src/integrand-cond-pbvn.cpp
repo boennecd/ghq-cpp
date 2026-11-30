@@ -1,7 +1,6 @@
 #include "integrand-cond-pbvn.h"
 #include "pbvn.h"
 #include <array>
-#include "ghq-lp-utils.h"
 
 namespace ghqCpp {
 template<bool comp_grad>

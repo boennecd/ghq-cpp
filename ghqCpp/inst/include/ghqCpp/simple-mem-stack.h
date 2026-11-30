@@ -1,5 +1,5 @@
-#ifndef SIMPLE_MEM_STACK_H
-#define SIMPLE_MEM_STACK_H
+#ifndef GHQCPP_SIMPLE_MEM_STACK_H
+#define GHQCPP_SIMPLE_MEM_STACK_H
 
 #include <vector>
 #include <iterator>
@@ -100,45 +100,13 @@ class simple_mem_stack {
       cur_ptr += n;
       return *this;
     }
-    friend iterator operator+
-      (const iterator &it, const difference_type n){
-      iterator out{it};
-      return out += n;
-    }
-    friend iterator operator+
-      (const difference_type n, const iterator &it){
-      return it + n;
+    size_t remaining() const {
+      return static_cast<size_t>(cont->end() - cur_ptr);
     }
 
-    friend bool operator==(const iterator& a, const block_cont_it& b) {
-      return a.cur_ptr == b;
-    };
-    friend bool operator==(const block_cont_it& b, const iterator& a) {
-      return a == b;
-    };
-    friend bool operator==(const iterator& a, const iterator& b) {
-      return a == b.cur_ptr;
-    };
-
-    friend bool operator!=(const iterator& a, const block_cont_it& b) {
-      return a.cur_ptr != b;
-    };
-    friend bool operator!=(const block_cont_it& b, const iterator& a) {
-      return a != b;
-    };
     friend bool operator!=(const iterator& a, const iterator& b) {
-      return a != b.cur_ptr;
-    };
-
-    friend bool operator>=(const iterator& a, const block_cont_it& b) {
-      return a.cur_ptr >= b;
-    };
-    friend bool operator>=(const block_cont_it& b, const iterator& a) {
-      return b >= a.cur_ptr;
-    };
-    friend bool operator>=(const iterator& a, const iterator& b) {
-      return a >= b.cur_ptr;
-    };
+      return a.cont != b.cont || a.cur_ptr != b.cur_ptr;
+    }
   };
 
   /// markers to jump back to
@@ -201,8 +169,8 @@ public:
 
   /// returns a given number of units of memory
   T* get(size_t const n_ele) {
-    if(cur_head + n_ele >= cur_head.cont->end())
-      new_block(n_ele);
+    if(n_ele >= cur_head.remaining())
+      new_block(n_ele == 0 ? 1 : n_ele);
 
     T* res = &*cur_head;
     cur_head += n_ele;

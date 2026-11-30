@@ -4,3 +4,6 @@
 ^install-pkg\.sh
 ^install-pkg-wo-clean\.sh
 ^benchmark
+^AGENTS[.]md$
+^pbvn-bench[.]Rout$
+^tools$

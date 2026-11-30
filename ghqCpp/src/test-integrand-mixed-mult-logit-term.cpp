@@ -1,4 +1,4 @@
-#include "integrand-mixed-mult-logit-term.h"
+#include <ghqCpp/integrand-mixed-mult-logit-term.h>
 #include <testthat.h>
 
 using namespace ghqCpp;

@@ -1,5 +1,5 @@
 #include <testthat.h>
-#include "integrand-expected-survival.h"
+#include <ghqCpp/integrand-expected-survival.h>
 #include <iterator>
 
 using namespace ghqCpp;

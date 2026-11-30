@@ -1,5 +1,5 @@
-#ifndef INTEGRAND_MIXED_MULT_LOGIT_TERM_H
-#define INTEGRAND_MIXED_MULT_LOGIT_TERM_H
+#ifndef GHQCPP_INTEGRAND_MIXED_MULT_LOGIT_TERM_H
+#define GHQCPP_INTEGRAND_MIXED_MULT_LOGIT_TERM_H
 
 #include "ghq.h"
 
@@ -58,5 +58,6 @@ public:
 
 } // namespace ghqCpp
 
-#endif
+#include "detail/integrand-mixed-mult-logit-term-impl.h"
 
+#endif

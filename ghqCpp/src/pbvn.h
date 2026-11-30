@@ -6,8 +6,8 @@
 #include <R_ext/RS.h> // for F77_NAME and F77_CALL
 #include <algorithm>
 #include <cmath>
-#include "dnorm.h"
-#include "pnorm.h"
+#include <ghqCpp/detail/dnorm.h>
+#include <ghqCpp/detail/pnorm.h>
 #include "qnorm.h"
 
 extern "C" {
