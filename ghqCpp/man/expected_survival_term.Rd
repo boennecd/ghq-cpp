@@ -37,7 +37,8 @@ batch contains at least one full set of nodes.}
 A scalar approximation to the expectation.
 }
 \description{
-Approximate the expectation of the survival term
+ghqCpp exports this R function only as an example of how to use the C++
+library. It approximates the expectation of the survival term
 \eqn{\exp(-\sum_i w_i \exp(\eta_i + (Mu)_i))}
 for a centered normal vector \eqn{u} with covariance \code{Sigma}.
 }

@@ -24,8 +24,9 @@ extended by Genz. Use \code{0L} for Gauss-Legendre quadrature.}
   \code{"prob"} attribute gives the probability.
 }
 \description{
-Compute the probability that both components of a bivariate normal
-vector are nonpositive.
+ghqCpp exports these R functions only as examples of how to use the C++
+library. They compute the probability that both components of a bivariate
+normal vector are nonpositive.
 }
 \examples{
 pbvn(mu = c(0, 0), Sigma = diag(x = 2), method = 1L)

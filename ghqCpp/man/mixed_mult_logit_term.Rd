@@ -91,8 +91,10 @@ A scalar approximation to the expectation.
   expectation.
 }
 \description{
-Approximate the expectation of a product of multinomial logit
-probabilities for a centered normal vector with covariance \code{Sigma}.
+ghqCpp exports these R functions only as examples of how to use the C++
+library. They approximate the expectation of a product of multinomial
+logit probabilities for a centered normal vector with covariance
+\code{Sigma}.
 The normal vector adds one component to each nonreference category in
 every observation. The reference category has a linear predictor of zero.
 }

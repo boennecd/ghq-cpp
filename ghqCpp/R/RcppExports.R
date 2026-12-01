@@ -3,7 +3,8 @@
 
 #' Integrate a Survival Term
 #'
-#' Approximate the expectation of the survival term
+#' ghqCpp exports this R function only as an example of how to use the C++
+#' library. It approximates the expectation of the survival term
 #' \eqn{\exp(-\sum_i w_i \exp(\eta_i + (Mu)_i))}
 #' for a centered normal vector \eqn{u} with covariance \code{Sigma}.
 #'
@@ -31,8 +32,10 @@ expected_survival_term <- function(eta, ws, M, Sigma, weights, nodes, target_siz
 
 #' Integrate Mixed Multinomial Logit Terms
 #'
-#' Approximate the expectation of a product of multinomial logit
-#' probabilities for a centered normal vector with covariance \code{Sigma}.
+#' ghqCpp exports these R functions only as examples of how to use the C++
+#' library. They approximate the expectation of a product of multinomial
+#' logit probabilities for a centered normal vector with covariance
+#' \code{Sigma}.
 #' The normal vector adds one component to each nonreference category in
 #' every observation. The reference category has a linear predictor of zero.
 #'
@@ -91,8 +94,9 @@ mixed_mult_logit_n_cond_pbvn <- function(eta, which_category, eta_pbvn, Psi, V, 
 
 #' Compute a Bivariate Normal Probability
 #'
-#' Compute the probability that both components of a bivariate normal
-#' vector are nonpositive.
+#' ghqCpp exports these R functions only as examples of how to use the C++
+#' library. They compute the probability that both components of a bivariate
+#' normal vector are nonpositive.
 #'
 #' @param mu Numeric vector of two means.
 #' @param Sigma Positive-definite covariance matrix of size two.
