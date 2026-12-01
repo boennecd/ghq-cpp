@@ -53,10 +53,6 @@ expected_survival_term <- function(eta, ws, M, Sigma, weights, nodes, target_siz
 #' @param s Positive scale of the probit term.
 #' @param eta_probit Scalar offset of the probit term.
 #' @param z Numeric vector of probit coefficients for the normal vector.
-#' @param eta_pbvn Numeric vector of two conditional mean offsets.
-#' @param Psi Positive-definite conditional covariance matrix of size two.
-#' @param V Numeric matrix with two rows. It maps the normal vector to the
-#'   conditional mean.
 #' @return A scalar approximation to the expectation.
 #'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
 #'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
@@ -80,45 +76,5 @@ mixed_mult_logit_term_grad <- function(eta, Sigma, which_category, weights, node
 #' @export
 mixed_mult_logit_n_probit_term <- function(eta, which_category, s, eta_probit, Sigma, z, weights, nodes, target_size = 128L, use_adaptive = TRUE) {
     .Call(`_ghqCpp_mixed_mult_logit_n_probit_term`, eta, which_category, s, eta_probit, Sigma, z, weights, nodes, target_size, use_adaptive)
-}
-
-#' @details \code{mixed_mult_logit_n_cond_pbvn()} multiplies the
-#'   integrand by the probability that a bivariate normal vector
-#'   with mean \eqn{\eta_{\mathrm{pbvn}} + Vu} and covariance \code{Psi}
-#'   has two nonpositive components.
-#' @rdname mixed_mult_logit_term
-#' @export
-mixed_mult_logit_n_cond_pbvn <- function(eta, which_category, eta_pbvn, Psi, V, Sigma, weights, nodes, target_size = 128L, use_adaptive = TRUE) {
-    .Call(`_ghqCpp_mixed_mult_logit_n_cond_pbvn`, eta, which_category, eta_pbvn, Psi, V, Sigma, weights, nodes, target_size, use_adaptive)
-}
-
-#' Compute a Bivariate Normal Probability
-#'
-#' ghqCpp exports these R functions only as examples of how to use the C++
-#' library. They compute the probability that both components of a bivariate
-#' normal vector are nonpositive.
-#'
-#' @param mu Numeric vector of two means.
-#' @param Sigma Positive-definite covariance matrix of size two.
-#' @param method Use \code{1L} for the method of Drezner and Wesolowsky
-#'   extended by Genz. Use \code{0L} for Gauss-Legendre quadrature.
-#' @return \code{pbvn()} returns the probability as a scalar.
-#'   \code{pbvn_grad()} returns the two derivatives for \code{mu} followed
-#'   by the four derivatives for \code{Sigma} in column order. Its
-#'   \code{"prob"} attribute gives the probability.
-#' @examples
-#' pbvn(mu = c(0, 0), Sigma = diag(x = 2), method = 1L)
-#' @references
-#' Genz, A. (2004). Numerical computation of rectangular bivariate and
-#' trivariate normal and t probabilities. <doi:10.1023/B:STCO.0000035304.20635.31>.
-#' @export
-pbvn <- function(mu, Sigma, method) {
-    .Call(`_ghqCpp_pbvn`, mu, Sigma, method)
-}
-
-#' @rdname pbvn
-#' @export
-pbvn_grad <- function(mu, Sigma, method = 1L) {
-    .Call(`_ghqCpp_pbvn_grad`, mu, Sigma, method)
 }
 

@@ -4,7 +4,6 @@
 \alias{mixed_mult_logit_term}
 \alias{mixed_mult_logit_term_grad}
 \alias{mixed_mult_logit_n_probit_term}
-\alias{mixed_mult_logit_n_cond_pbvn}
 \title{Integrate Mixed Multinomial Logit Terms}
 \usage{
 mixed_mult_logit_term(
@@ -39,19 +38,6 @@ mixed_mult_logit_n_probit_term(
   target_size = 128L,
   use_adaptive = TRUE
 )
-
-mixed_mult_logit_n_cond_pbvn(
-  eta,
-  which_category,
-  eta_pbvn,
-  Psi,
-  V,
-  Sigma,
-  weights,
-  nodes,
-  target_size = 128L,
-  use_adaptive = TRUE
-)
 }
 \arguments{
 \item{eta}{Numeric matrix of linear predictor offsets, with one row per
@@ -76,13 +62,6 @@ batch contains at least one full set of nodes.}
 \item{eta_probit}{Scalar offset of the probit term.}
 
 \item{z}{Numeric vector of probit coefficients for the normal vector.}
-
-\item{eta_pbvn}{Numeric vector of two conditional mean offsets.}
-
-\item{Psi}{Positive-definite conditional covariance matrix of size two.}
-
-\item{V}{Numeric matrix with two rows. It maps the normal vector to the
-conditional mean.}
 }
 \value{
 A scalar approximation to the expectation.
@@ -103,9 +82,4 @@ every observation. The reference category has a linear predictor of zero.
   integrand by the standard normal distribution function at
   \eqn{(\eta_{\mathrm{probit}} + z^T u)/s}, where \eqn{u} is the
   normal vector.
-
-\code{mixed_mult_logit_n_cond_pbvn()} multiplies the
-  integrand by the probability that a bivariate normal vector
-  with mean \eqn{\eta_{\mathrm{pbvn}} + Vu} and covariance \code{Psi}
-  has two nonpositive components.
 }

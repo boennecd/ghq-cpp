@@ -6,3 +6,5 @@
   with direct Monte Carlo estimates.
 - Keep each scratch memory guard in a named variable. The guard cannot
   be copied. The compiler can warn if you discard it.
+- Remove the bivariate normal examples and their bundled probability
+  routines.

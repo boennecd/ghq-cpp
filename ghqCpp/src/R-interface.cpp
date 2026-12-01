@@ -1,8 +1,6 @@
 #include <ghqCpp/integrand-expected-survival.h>
 #include <ghqCpp/integrand-mixed-mult-logit-term.h>
 #include <ghqCpp/integrand-probit-term.h>
-#include "integrand-cond-pbvn.h"
-#include "pbvn.h"
 
 using namespace ghqCpp;
 
@@ -85,10 +83,6 @@ double expected_survival_term_to_R
 //' @param s Positive scale of the probit term.
 //' @param eta_probit Scalar offset of the probit term.
 //' @param z Numeric vector of probit coefficients for the normal vector.
-//' @param eta_pbvn Numeric vector of two conditional mean offsets.
-//' @param Psi Positive-definite conditional covariance matrix of size two.
-//' @param V Numeric matrix with two rows. It maps the normal vector to the
-//'   conditional mean.
 //' @return A scalar approximation to the expectation.
 //'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
 //'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
@@ -180,93 +174,4 @@ double mixed_mult_logit_n_probit_term
     res = ghq(ghq_data_pass, prob_scaled, R_mem, target_size);
 
   return res[0];
-}
-
-//' @details \code{mixed_mult_logit_n_cond_pbvn()} multiplies the
-//'   integrand by the probability that a bivariate normal vector
-//'   with mean \eqn{\eta_{\mathrm{pbvn}} + Vu} and covariance \code{Psi}
-//'   has two nonpositive components.
-//' @rdname mixed_mult_logit_term
-//' @export
-// [[Rcpp::export(rng = false)]]
-double mixed_mult_logit_n_cond_pbvn
-  (arma::mat const &eta,
-   arma::uvec const &which_category,  arma::vec const &eta_pbvn,
-   arma::mat const &Psi, arma::mat const &V, arma::mat const &Sigma,
-   arma::vec const &weights, arma::vec const &nodes,
-   size_t const target_size = 128, bool const use_adaptive = true){
-  R_mem.reset();
-
-  mixed_mult_logit_term<false> logit(eta, which_category);
-  cond_pbvn<false> prob_pbvn(eta_pbvn, Psi, V);
-  combined_problem prob_comb({&logit, &prob_pbvn});
-  rescale_problem<false> prob_scaled(Sigma, prob_comb);
-
-  auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
-
-  std::vector<double> res;
-  if(use_adaptive){
-    adaptive_problem prob_adap(prob_scaled, R_mem);
-    res = ghq(ghq_data_pass, prob_adap, R_mem, target_size);
-
-  } else
-    res = ghq(ghq_data_pass, prob_scaled, R_mem, target_size);
-
-  return res[0];
-}
-
-//' Compute a Bivariate Normal Probability
-//'
-//' ghqCpp exports these R functions only as examples of how to use the C++
-//' library. They compute the probability that both components of a bivariate
-//' normal vector are nonpositive.
-//'
-//' @param mu Numeric vector of two means.
-//' @param Sigma Positive-definite covariance matrix of size two.
-//' @param method Use \code{1L} for the method of Drezner and Wesolowsky
-//'   extended by Genz. Use \code{0L} for Gauss-Legendre quadrature.
-//' @return \code{pbvn()} returns the probability as a scalar.
-//'   \code{pbvn_grad()} returns the two derivatives for \code{mu} followed
-//'   by the four derivatives for \code{Sigma} in column order. Its
-//'   \code{"prob"} attribute gives the probability.
-//' @examples
-//' pbvn(mu = c(0, 0), Sigma = diag(x = 2), method = 1L)
-//' @references
-//' Genz, A. (2004). Numerical computation of rectangular bivariate and
-//' trivariate normal and t probabilities. <doi:10.1023/B:STCO.0000035304.20635.31>.
-//' @export
-// [[Rcpp::export(rng = false)]]
-double pbvn
-  (Rcpp::NumericVector const mu, Rcpp::NumericMatrix const Sigma,
-   int const method){
-  if(mu.size() != 2)
-    throw std::invalid_argument("invalid mu");
-  else if(Sigma.nrow() != 2 || Sigma.ncol() != 2)
-    throw std::invalid_argument("invalid Sigma");
-  else if(method < 0 || method > 1)
-    throw std::invalid_argument("invalid method");
-
-  return method == 0 ? pbvn<0>(&mu[0], &Sigma[0]) : pbvn<1>(&mu[0], &Sigma[0]);
-}
-
-//' @rdname pbvn
-//' @export
-// [[Rcpp::export(rng = false)]]
-Rcpp::NumericVector pbvn_grad
-  (Rcpp::NumericVector const mu, Rcpp::NumericMatrix const Sigma,
-   int const method = 1){
-  if(mu.size() != 2)
-    throw std::invalid_argument("invalid mu");
-  else if(Sigma.nrow() != 2 || Sigma.ncol() != 2)
-    throw std::invalid_argument("invalid Sigma");
-  else if(method < 0 || method > 1)
-    throw std::invalid_argument("invalid method");
-
-  Rcpp::NumericVector gr(6);
-  double const prob
-    {method == 1 ? pbvn_grad<1>(&mu[0], &Sigma[0], &gr[0])
-                 : pbvn_grad<0>(&mu[0], &Sigma[0], &gr[0])};
-  gr.attr("prob") = prob;
-
-  return gr;
 }
