@@ -1,10 +1,12 @@
 Package: ghqCpp
 Title: Gauss-Hermite Quadrature for C++
 Version: 0.1.0
-Authors@R:
+Authors@R: c(
     person(given = "Benjamin", family = "Christoffersen",
            email = "boennecd@gmail.com", role = c("aut", "cre"),
-           comment = c(ORCID = "0000-0002-7182-1346"))
+           comment = c(ORCID = "0000-0002-7182-1346")),
+    person(given = "Ross", family = "Ihaka", role = "cph"),
+    person(given = "R Core Team", email = "R-core@R-project.org", role = "cph"))
 Description: Provides C++ headers for fixed and adaptive Gauss-Hermite
     quadrature. Approximates expectations with respect to multivariate
     normal distributions. Includes integrands for mixed multinomial logit

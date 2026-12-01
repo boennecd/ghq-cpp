@@ -19,3 +19,14 @@
 - Put R-dependent numerical calls behind small adapters. Keep their interfaces
   independent of R types so that bindings for other languages can reuse the C++
   algorithms.
+
+## Licensing
+
+- The repository uses GNU GPL version 3 or later. The R package declares
+  `GPL (>= 3)` in `DESCRIPTION`.
+- Keep the original copyright and GPL version 2-or-later notice in
+  `src/qnorm.c`. The bundled routine requires GPL terms for the combined code.
+  GPLv3 is compatible with the Apache 2.0 license of the `psqn` headers.
+- For a permissively licensed C++ core, keep `qnorm.c` outside the core or
+  replace it with a compatible implementation. Review the remaining source
+  and dependency licenses before choosing a license.
