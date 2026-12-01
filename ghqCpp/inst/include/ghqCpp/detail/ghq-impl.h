@@ -33,6 +33,14 @@ inline double adaptive_problem::mode_problem::grad
   return out + extra_term;
 }
 
+inline void adaptive_problem::mode_problem::hess(double const *val, double *out){
+  problem.log_integrand_hess(val, out, mem);
+  size_t const n = size();
+  std::transform(out, out + n * n, out, [](double x){ return -x; });
+  for(size_t i = 0; i < n; ++i)
+    out[i + i * n] += 1;
+}
+
 inline adaptive_problem::adaptive_problem
   (ghq_problem const &problem, simple_mem_stack<double> &mem,
    double const rel_eps, PSQN::psqn_uint const max_it, double const c1,
@@ -54,10 +62,7 @@ inline adaptive_problem::adaptive_problem
       arma::mat hess(mem.get(2 * n_vars() * n_vars()), n_vars(), n_vars(),
                      false),
             hess_inv(hess.end(), n_vars(), n_vars(), false);
-      problem.log_integrand_hess(mu.memptr(), hess.memptr(), mem);
-      hess.for_each([](double &res){ res *= -1; });
-      for(size_t i = 0; i < n_vars(); ++i)
-        hess(i, i) += 1;
+      my_mode_problem.hess(mu.memptr(), hess.memptr());
 
       if((succeeded = arma::inv_sympd(hess_inv, hess))){
         succeeded = arma::chol(C, hess_inv);
