@@ -58,10 +58,40 @@ context("Numerical derivative checks") {
       expect_true(std::abs(jac[i] - expected[i]) < 1e-8);
   }
 
-  test_that("a rounded perturbation preserves the last usable estimate") {
+  test_that("the Jacobian uses PSQN's estimates and evaluation points") {
+    std::vector<double> const point{1.5, -.8};
+    double const step = .05, scale = 3., tol = 1e-10;
+    unsigned const order = 10, n_out = 2;
+    auto evaluate = [](double const *x, double *out){
+      out[0] = x[0] - x[1];
+      out[1] = std::exp(x[0] * x[1]);
+    };
+
+    std::vector<std::vector<double>> actual_points, expected_points;
     auto const jac = numerical_jacobian(
-      {1.}, 1, [](double const *x, double *out){ out[0] = x[0]; }, .001, 50);
-    expect_true(std::abs(jac.at(0) - 1.) < 1e-8);
+      point, n_out, [&](double const *x, double *out){
+        actual_points.emplace_back(x, x + point.size());
+        evaluate(x, out);
+      }, step, order, scale, tol);
+
+    std::vector<double> expected(n_out * point.size());
+    for(size_t j = 0; j < point.size(); ++j){
+      auto point_copy = point;
+      auto evaluate_coordinate = [&](double x, double *out){
+        point_copy[j] = x;
+        expected_points.push_back(point_copy);
+        evaluate(point_copy.data(), out);
+      };
+      using extrapolation = PSQN::richardson_extrapolation<decltype(evaluate_coordinate)>;
+      std::vector<double> workspace(extrapolation::n_wk_mem(n_out, order));
+      extrapolation differentiate(evaluate_coordinate, order, workspace.data(),
+                                  step, scale, tol, n_out);
+      differentiate(point[j], expected.data() + j * n_out);
+    }
+
+    expect_true(jac == expected);
+    expect_true(actual_points == expected_points);
+    expect_true(actual_points.size() < point.size() * (2 * (order + 1) + 1));
   }
 
   test_that("consistent adaptive callbacks pass through third order") {

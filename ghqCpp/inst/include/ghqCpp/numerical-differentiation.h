@@ -1,6 +1,7 @@
 #ifndef GHQCPP_NUMERICAL_DIFFERENTIATION_H
 #define GHQCPP_NUMERICAL_DIFFERENTIATION_H
 
+#include <psqn.h>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -11,65 +12,55 @@
 namespace ghqCpp {
 
 /**
- * Approximate the Jacobian of a vector function with central differences and
- * Richardson extrapolation. The callable writes n_out values to its second
- * argument. The output is column-major, with one column per input coordinate.
- * A non-finite evaluation produces a non-finite derivative.
+ * Approximate the Jacobian of a vector function with PSQN's central
+ * differences and Richardson extrapolation. The callable writes n_out
+ * values to its second argument. The output is column-major, with one
+ * column per input coordinate.
+ *
+ * The step starts at max(step, abs(x) * step) for each coordinate x.
+ * PSQN divides the step by scale at each refinement, up to order times.
+ * PSQN stops refining each output component when its error estimate is
+ * below max(tol, abs(f(x)) * tol).
  */
 template<class Function>
 std::vector<double> numerical_jacobian(
   std::vector<double> point, std::size_t n_out, Function &&evaluate,
-  double step = 1e-3, unsigned refinements = 3)
+  double step = 1e-4, unsigned order = 6, double scale = 2., double tol = 1e-8)
 {
   if(!std::isfinite(step) || step <= 0 ||
      !std::all_of(point.begin(), point.end(), [](double x){
        return std::isfinite(x);
      }))
     throw std::invalid_argument("the point and positive step must be finite");
+  if(!std::isfinite(scale) || scale <= 1 || !std::isfinite(tol) || tol <= 0)
+    throw std::invalid_argument("provide a finite scale above one and a finite positive tolerance");
 
   if(n_out == 0 || point.empty())
     return {};
-  auto const max_columns = std::vector<double>().max_size() / n_out;
-  if(point.size() > max_columns || refinements >= max_columns)
-    throw std::length_error("the Jacobian or extrapolation table is too large");
+  constexpr auto max_unsigned = std::numeric_limits<unsigned>::max();
+  if(order > max_unsigned - 3 || n_out > max_unsigned / (3 + order) ||
+     point.size() > std::vector<double>().max_size() / n_out)
+    throw std::length_error("the Jacobian or PSQN working memory is too large");
 
   double const nan = std::numeric_limits<double>::quiet_NaN();
+  std::size_t coordinate = 0;
+  auto evaluate_coordinate = [&](double value, double *out){
+    point[coordinate] = value;
+    std::fill_n(out, n_out, nan);
+    evaluate(point.data(), out);
+  };
+  using extrapolation = PSQN::richardson_extrapolation<decltype(evaluate_coordinate)>;
+  auto const n_components = static_cast<unsigned>(n_out);
+  std::vector<double> workspace(extrapolation::n_wk_mem(n_components, order));
+  extrapolation differentiate(evaluate_coordinate, order, workspace.data(),
+                              step, scale, tol, n_components);
+
   std::vector<double> result(n_out * point.size());
-  std::vector<double> table(n_out * (std::size_t(refinements) + 1));
-  std::vector<double> upper(n_out), lower(n_out);
-
-  for(std::size_t j = 0; j < point.size(); ++j){
-    double const x = point[j];
-    double h = step * std::max(1., std::abs(x));
-    for(std::size_t level = 0; level <= refinements; ++level, h /= 2){
-      double const hi = x + h, lo = x - h;
-      double *column = table.data() + level * n_out;
-      if(!std::isfinite(hi - lo) || hi <= x || lo >= x){
-        if(level == 0)
-          std::fill_n(table.data(), n_out, nan);
-        break;
-      }
-      std::fill(upper.begin(), upper.end(), nan);
-      std::fill(lower.begin(), lower.end(), nan);
-      point[j] = hi;
-      evaluate(point.data(), upper.data());
-      point[j] = lo;
-      evaluate(point.data(), lower.data());
-      for(std::size_t i = 0; i < n_out; ++i)
-        column[i] = (upper[i] - lower[i]) / (hi - lo);
-
-      double factor = 4;
-      for(std::size_t k = level; k > 0; --k, factor *= 4){
-        double *coarse = table.data() + (k - 1) * n_out;
-        double const *fine = coarse + n_out;
-        for(std::size_t i = 0; i < n_out; ++i)
-          coarse[i] = fine[i] + (fine[i] - coarse[i]) / (factor - 1);
-      }
-    }
-    point[j] = x;
-    std::copy_n(table.data(), n_out, result.data() + j * n_out);
+  for(; coordinate < point.size(); ++coordinate){
+    double const value = point[coordinate];
+    differentiate(value, result.data() + coordinate * n_out);
+    point[coordinate] = value;
   }
-
   return result;
 }
 
