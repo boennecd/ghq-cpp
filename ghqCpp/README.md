@@ -3,6 +3,8 @@ ghqCpp
 
 <!-- Generated from vignettes/ghqCpp.Rmd. Run Rscript tools/render-readme.R. -->
 
+[![R-CMD-check](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml)
+
 ghqCpp provides C++ headers for fixed and adaptive Gauss-Hermite
 quadrature. Use them to approximate the expectation of an integrand
 under a multivariate normal distribution.

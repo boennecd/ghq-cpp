@@ -4,3 +4,5 @@
   Other R packages can use the headers through `LinkingTo`.
 - Run the C++ tests during `R CMD check`. The tests include comparisons
   with direct Monte Carlo estimates.
+- Keep each scratch memory guard in a named variable. The guard cannot
+  be copied. The compiler can warn if you discard it.
