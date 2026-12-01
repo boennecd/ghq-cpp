@@ -4,3 +4,5 @@
 ^install-pkg\.sh
 ^install-pkg-wo-clean\.sh
 ^benchmark
+^AGENTS[.]md$
+^tools$

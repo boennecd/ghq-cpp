@@ -1,4 +1,4 @@
-#include "integrand-probit-term.h"
+#include <ghqCpp/integrand-probit-term.h>
 #include <testthat.h>
 
 using namespace ghqCpp;

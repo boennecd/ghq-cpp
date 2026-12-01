@@ -1,5 +1,7 @@
-#ifndef DPNORM_H
-#define DPNORM_H
+#ifndef GHQCPP_DNORM_H
+#define GHQCPP_DNORM_H
+
+#include <limits>
 
 namespace ghqCpp {
 inline double dnrm_log(double const x){

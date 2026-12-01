@@ -1,5 +1,5 @@
-#ifndef INTEGRAND_PROBIT_TERM_H
-#define INTEGRAND_PROBIT_TERM_H
+#ifndef GHQCPP_INTEGRAND_PROBIT_TERM_H
+#define GHQCPP_INTEGRAND_PROBIT_TERM_H
 
 #include "ghq.h"
 
@@ -45,5 +45,7 @@ public:
 };
 
 } // namespace ghqCpp
+
+#include "detail/integrand-probit-term-impl.h"
 
 #endif

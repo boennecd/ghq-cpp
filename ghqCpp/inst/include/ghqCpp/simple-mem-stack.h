@@ -1,5 +1,5 @@
-#ifndef SIMPLE_MEM_STACK_H
-#define SIMPLE_MEM_STACK_H
+#ifndef GHQCPP_SIMPLE_MEM_STACK_H
+#define GHQCPP_SIMPLE_MEM_STACK_H
 
 #include <vector>
 #include <iterator>
@@ -15,10 +15,12 @@
 namespace ghqCpp {
 
 /**
- * stack like object used to avoid repeated allocation. In principle,
- * everything goes well if set_mark_raii() is called after all requests in a
- * function call and before any further function calls and subsequently the
- * returned object is destroyed at the end of the scope (as typical with RAII).
+ * Reusable scratch memory. Give each worker its own stack.
+ *
+ * Allocate buffers that a callback must preserve before you mark the stack.
+ * Keep the guard in a local variable until the callback and all uses of
+ * those buffers finish. Keep the stack alive and in place while guards
+ * refer to it.
  *
  * If you define DEBUG_SIMPLE_MEM_STACK then just the right memory for each
  * request is allocated. Thus, you will easily find errors due to too little
@@ -100,45 +102,13 @@ class simple_mem_stack {
       cur_ptr += n;
       return *this;
     }
-    friend iterator operator+
-      (const iterator &it, const difference_type n){
-      iterator out{it};
-      return out += n;
-    }
-    friend iterator operator+
-      (const difference_type n, const iterator &it){
-      return it + n;
+    size_t remaining() const {
+      return static_cast<size_t>(cont->end() - cur_ptr);
     }
 
-    friend bool operator==(const iterator& a, const block_cont_it& b) {
-      return a.cur_ptr == b;
-    };
-    friend bool operator==(const block_cont_it& b, const iterator& a) {
-      return a == b;
-    };
-    friend bool operator==(const iterator& a, const iterator& b) {
-      return a == b.cur_ptr;
-    };
-
-    friend bool operator!=(const iterator& a, const block_cont_it& b) {
-      return a.cur_ptr != b;
-    };
-    friend bool operator!=(const block_cont_it& b, const iterator& a) {
-      return a != b;
-    };
     friend bool operator!=(const iterator& a, const iterator& b) {
-      return a != b.cur_ptr;
-    };
-
-    friend bool operator>=(const iterator& a, const block_cont_it& b) {
-      return a.cur_ptr >= b;
-    };
-    friend bool operator>=(const block_cont_it& b, const iterator& a) {
-      return b >= a.cur_ptr;
-    };
-    friend bool operator>=(const iterator& a, const iterator& b) {
-      return a >= b.cur_ptr;
-    };
+      return a.cont != b.cont || a.cur_ptr != b.cur_ptr;
+    }
   };
 
   /// markers to jump back to
@@ -201,8 +171,8 @@ public:
 
   /// returns a given number of units of memory
   T* get(size_t const n_ele) {
-    if(cur_head + n_ele >= cur_head.cont->end())
-      new_block(n_ele);
+    if(n_ele >= cur_head.remaining())
+      new_block(n_ele == 0 ? 1 : n_ele);
 
     T* res = &*cur_head;
     cur_head += n_ele;
@@ -255,6 +225,9 @@ public:
     return_memory_handler(simple_mem_stack &mem_obj, iterator marker):
       mem_obj{mem_obj}, marker{marker} { }
 
+    return_memory_handler(return_memory_handler const&) = delete;
+    return_memory_handler& operator=(return_memory_handler const&) = delete;
+
     ~return_memory_handler() {
       if(mem_obj.marks.empty() || mem_obj.marks.top() != marker)
         return;
@@ -264,11 +237,11 @@ public:
   };
 
   /**
-   * sets a mark in the memory that can be returned to in the future. When the
-   * returned object is destroyed, the marker is removed and the memory returned
-   * to the previous marker.
+   * Mark the current position. Use reset_to_mark() to reuse memory after
+   * this mark while the guard is active. The guard removes this mark on
+   * scope exit and rewinds to the enclosing mark or the start of the stack.
    */
-  return_memory_handler set_mark_raii(){
+  [[nodiscard]] return_memory_handler set_mark_raii(){
     marks.emplace(cur_head);
     return { *this, cur_head };
   }

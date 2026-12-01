@@ -1,6 +1,6 @@
-#include "ghq.h"
+#include <ghqCpp/ghq.h>
 #include <testthat.h>
-#include "integrand-mixed-mult-logit-term.h"
+#include <ghqCpp/integrand-mixed-mult-logit-term.h>
 
 using namespace ghqCpp;
 

@@ -1,5 +1,5 @@
-#include "integrand-expected-survival.h"
-#include "ghq-lp-utils.h"
+#ifndef GHQCPP_INTEGRAND_EXPECTED_SURVIVAL_IMPL_H
+#define GHQCPP_INTEGRAND_EXPECTED_SURVIVAL_IMPL_H
 
 namespace ghqCpp {
 
@@ -86,9 +86,9 @@ double expected_survival_term<comp_grad>::log_integrand
   constexpr int i_ONE{1};
   constexpr char trans{'N'};
 
-  F77_CALL(dgemv)
+  arma::blas::gemv
     (&trans, &i_n_lps, &i_n_vars, &d_ONE, M.begin(), &i_n_lps,
-     point, &i_ONE, &d_ONE, lp, &i_ONE, size_t(1));
+     point, &i_ONE, &d_ONE, lp, &i_ONE);
 
   double out{};
   for(size_t i = 0; i < n_lps; ++i)
@@ -110,9 +110,9 @@ double expected_survival_term<comp_grad>::log_integrand_grad
   constexpr int i_ONE{1};
   {
     constexpr char trans{'N'};
-    F77_CALL(dgemv)
+    arma::blas::gemv
       (&trans, &i_n_lps, &i_n_vars, &d_ONE, M.begin(), &i_n_lps,
-       point, &i_ONE, &d_ONE, lp, &i_ONE, size_t(1));
+       point, &i_ONE, &d_ONE, lp, &i_ONE);
   }
 
   double out{};
@@ -124,9 +124,9 @@ double expected_survival_term<comp_grad>::log_integrand_grad
   std::fill(grad, grad + n_vars(), 0);
   {
     constexpr char trans{'T'};
-    F77_CALL(dgemv)
+    arma::blas::gemv
       (&trans, &i_n_lps, &i_n_vars, &d_ONE, M.begin(), &i_n_lps,
-       lp, &i_ONE, &d_ONE, grad, &i_ONE, size_t(1));
+       lp, &i_ONE, &d_ONE, grad, &i_ONE);
   }
 
   return out;
@@ -143,9 +143,9 @@ void expected_survival_term<comp_grad>::log_integrand_hess
   constexpr double d_ONE{1};
   constexpr int i_ONE{1};
   constexpr char trans{'N'};
-    F77_CALL(dgemv)
+    arma::blas::gemv
       (&trans, &i_n_lps, &i_n_vars, &d_ONE, M.begin(), &i_n_lps,
-       point, &i_ONE, &d_ONE, lp, &i_ONE, size_t(1));
+       point, &i_ONE, &d_ONE, lp, &i_ONE);
 
   for(size_t i = 0; i < n_lps; ++i)
     lp[i] = -weights[i] * std::exp(lp[i]);
@@ -159,7 +159,6 @@ void expected_survival_term<comp_grad>::log_integrand_hess
   H = M.t() * dum * M;
 }
 
-template class expected_survival_term<false>;
-template class expected_survival_term<true>;
-
 } // namespace ghqCpp
+
+#endif

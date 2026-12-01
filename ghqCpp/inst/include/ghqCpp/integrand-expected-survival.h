@@ -1,5 +1,5 @@
-#ifndef INTEGRAND_EXPECTED_SURVIVAL_H
-#define INTEGRAND_EXPECTED_SURVIVAL_H
+#ifndef GHQCPP_INTEGRAND_EXPECTED_SURVIVAL_H
+#define GHQCPP_INTEGRAND_EXPECTED_SURVIVAL_H
 
 #include "ghq.h"
 
@@ -47,5 +47,7 @@ public:
 };
 
 } // namespace ghqCpp
+
+#include "detail/integrand-expected-survival-impl.h"
 
 #endif

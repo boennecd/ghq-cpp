@@ -1,36 +1,32 @@
 Package: ghqCpp
-Type: Package
-Title: What the Package Does (Title Case)
+Title: Gauss-Hermite Quadrature for C++
 Version: 0.1.0
 Authors@R: c(
-  person("Benjamin", "Christoffersen", 
-         email = "boennecd@gmail.com", 
-         role = c("cre", "aut")), 
-  person("Alan", "Genz", 
-         role = c("cph")),
-  person("Frank", "Bretz", 
-         role = c("cph")), 
-  person("Torsten", "Hothorn", 
-         role = c("cph")),
-  person("R-core", email = "R-core@R-project.org",
-         role = "cph"))
-Maintainer: The package maintainer <yourself@somewhere.net>
-Description: More about what it does (maybe more than one line)
-    Use four spaces when indenting paragraphs within the Description.
+    person(given = "Benjamin", family = "Christoffersen",
+           email = "boennecd@gmail.com", role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0002-7182-1346")),
+    person(given = "Ross", family = "Ihaka", role = "cph"),
+    person(given = "R Core Team", email = "R-core@R-project.org", role = "cph"))
+Description: Provides C++ headers for fixed and adaptive Gauss-Hermite
+    quadrature. Approximates expectations with respect to multivariate
+    normal distributions. Includes integrands for mixed multinomial logit
+    models, mixed probit models, and expected survival.
 License: GPL (>= 3)
 Encoding: UTF-8
-LazyData: true
-RoxygenNote: 7.1.2
-LinkingTo: 
+Depends: R (>= 4.0.0)
+Imports: Rcpp
+LinkingTo:
+    psqn (>= 0.3.2),
     Rcpp,
     RcppArmadillo,
-    psqn,
-    testthat,
-    psqn
-Imports: 
-    Rcpp
-Suggests: 
-    testthat (>= 3.0.0),
-    xml2
+    testthat (>= 3.0.0)
+Suggests:
+    knitr,
+    rmarkdown,
+    testthat (>= 3.0.0)
+VignetteBuilder: knitr
 SystemRequirements: C++17
+URL: https://github.com/boennecd/ghq-cpp
+BugReports: https://github.com/boennecd/ghq-cpp/issues
 Config/testthat/edition: 3
+Config/roxygen2/version: 8.1.0

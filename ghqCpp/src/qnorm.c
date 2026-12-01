@@ -5,6 +5,9 @@
  *  based on AS 111 (C) 1977 Royal Statistical Society
  *  and   on AS 241 (C) 1988 Royal Statistical Society
  *
+ *  Benjamin Christoffersen modified this routine on 2022-03-28
+ *  to make it independent of the R runtime.
+ *
  *  This program is free software; you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
  *  the Free Software Foundation; either version 2 of the License, or
