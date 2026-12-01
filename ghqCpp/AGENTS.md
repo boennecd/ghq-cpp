@@ -11,3 +11,11 @@
   Monte Carlo standard error. Check that the quadrature error is small.
 - Edit `vignettes/ghqCpp.Rmd` to change the README. From the package root,
   run `Rscript tools/render-readme.R` to regenerate the README.
+
+## C++ and R boundary
+
+- Keep the C++ algorithms independent of the R runtime where possible.
+  Keep Rcpp conversions, R API calls, and R-specific build code in the R layer.
+- Put R-dependent numerical calls behind small adapters. Keep their interfaces
+  independent of R types so that bindings for other languages can reuse the C++
+  algorithms.
