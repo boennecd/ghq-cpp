@@ -100,6 +100,86 @@ matrix. Use `rescale_shift_problem` to also supply a mean vector. To use
 `adaptive_problem`, implement the log integrand, its gradient, and its
 Hessian for the output that determines the adaptation.
 
+## Use the Armadillo interface
+
+Derive from `arma_problem` to define callbacks with Armadillo vectors and
+matrices. Each row of `points` contains one point. The callbacks receive
+const views of the input buffers. Treat the views and their aliases as
+read-only. Use them only during the call. Return owning results by value.
+
+This example integrates $\exp(-x^2)$ with a two-point rule. Put the code
+in `src/gaussian.cpp`.
+
+```cpp
+#include <ghqCpp/ghq-armadillo.h>
+
+class gaussian final : public ghqCpp::arma_problem {
+public:
+  std::size_t n_vars() const override { return 1; }
+  std::size_t n_out() const override { return 1; }
+
+protected:
+  arma::mat eval(const arma::mat &points,
+                 ghqCpp::simple_mem_stack<double> &) const override {
+    return arma::exp(-arma::square(points));
+  }
+
+  double log_integrand(const arma::vec &point,
+                       ghqCpp::simple_mem_stack<double> &) const override {
+    return -point[0] * point[0];
+  }
+
+  ghqCpp::log_integrand_gradient log_integrand_grad(
+      const arma::vec &point,
+      ghqCpp::simple_mem_stack<double> &workspace) const override {
+    return {log_integrand(point, workspace), -2 * point};
+  }
+
+  arma::mat log_integrand_hess(
+      const arma::vec &,
+      ghqCpp::simple_mem_stack<double> &) const override {
+    return -2 * arma::eye(1, 1);
+  }
+};
+
+// [[Rcpp::export]]
+double gaussian_integral() {
+  const double node = 1 / std::sqrt(2.0);
+  const double weight = std::sqrt(arma::datum::pi) / 2;
+  const arma::vec nodes{-node, node}, weights{weight, weight};
+  ghqCpp::simple_mem_stack<double> workspace;
+  return ghqCpp::ghq(nodes, weights, gaussian{}, workspace)[0];
+}
+```
+
+The two-point rule returns $\exp(-1)$. To evaluate the integrand at specific
+points, use `ghqCpp::eval(problem, points, workspace)`. The checked
+functions raise `std::invalid_argument` for incompatible dimensions.
+Use the pointer interface when you need to avoid the wrapper's allocations
+and copies.
+
+## Check the adaptive derivatives
+
+Pass the same `gaussian` problem directly to `check_adaptive_ghq()`.
+The checker uses finite differences to compare the values and derivatives
+of the adaptive objective. Choose points where the selected integrand
+output is positive and finite. Add this code to `src/gaussian.cpp`.
+
+```cpp
+#include <ghqCpp/derivative-check.h>
+
+// [[Rcpp::export]]
+bool check_gaussian_derivatives() {
+  ghqCpp::simple_mem_stack<double> workspace;
+  const auto result =
+    ghqCpp::check_adaptive_ghq(gaussian{}, {{0.0}, {0.5}}, workspace);
+  return result.passed();
+}
+```
+
+This example returns `true`. If a check fails, inspect `result.failures`
+for the point and component indices, derivative order, and both values.
+
 ## Try a built-in integrand from R
 
 This example uses the two-point rule to integrate the survival term with

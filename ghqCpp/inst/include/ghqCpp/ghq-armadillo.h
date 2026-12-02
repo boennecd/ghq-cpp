@@ -24,6 +24,20 @@ inline void check_arma_shape(size_t const rows, size_t const cols) {
     throw std::invalid_argument("The requested dimensions exceed Armadillo limits");
 }
 
+inline void check_eval_dimensions(ghq_problem const &problem,
+                                  arma::mat const &points, size_t const n_out) {
+  if(points.n_cols != problem.n_vars())
+    throw std::invalid_argument("The number of point columns must equal n_vars()");
+  check_arma_shape(points.n_rows, n_out);
+}
+
+inline void check_eval_result(arma::mat const &result, size_t const n_points,
+                              size_t const n_out) {
+  if(result.n_rows != n_points || result.n_cols != n_out)
+    throw std::invalid_argument(
+      "The evaluation result must have n_points rows and n_out() columns");
+}
+
 inline void check_point(ghq_problem const &problem, arma::vec const &point) {
   if(point.n_elem != problem.n_vars())
     throw std::invalid_argument("The point length must equal n_vars()");
@@ -34,10 +48,8 @@ inline void check_point(ghq_problem const &problem, arma::vec const &point) {
 /// The checked functions pass input buffers directly and allocate results.
 inline arma::mat eval(ghq_problem const &problem, arma::mat const &points,
                       simple_mem_stack<double> &mem) {
-  if(points.n_cols != problem.n_vars())
-    throw std::invalid_argument("The number of point columns must equal n_vars()");
   auto const n_out = problem.n_out();
-  detail::check_arma_shape(points.n_rows, n_out);
+  detail::check_eval_dimensions(problem, points, n_out);
   arma::mat result(points.n_rows, n_out, arma::fill::none);
   if(points.n_rows > 0)
     problem.eval(points.memptr(), points.n_rows, result.memptr(), mem);
@@ -139,6 +151,9 @@ protected:
   }
 
 private:
+  friend arma::mat eval(arma_problem const &, arma::mat const &,
+                        simple_mem_stack<double> &);
+
   // Armadillo requires a mutable pointer to construct an external-memory
   // view. Keep the view const because the source buffer can be read-only.
   void eval(double const *points, size_t const n_points, double *outs,
@@ -148,9 +163,7 @@ private:
     arma::mat const view(const_cast<double *>(points), n_points, n_columns,
                          false, true);
     arma::mat const result = eval(view, mem);
-    if(result.n_rows != n_points || result.n_cols != n_out())
-      throw std::invalid_argument(
-        "The evaluation result must have n_points rows and n_out() columns");
+    detail::check_eval_result(result, n_points, n_out());
     if(!result.is_empty())
       std::copy(result.begin(), result.end(), outs);
   }
@@ -199,6 +212,24 @@ private:
       std::copy(output.begin(), output.end(), result);
   }
 };
+
+/// Evaluate an Armadillo callback and return its result after shape checks.
+inline arma::mat eval(arma_problem const &problem, arma::mat const &points,
+                      simple_mem_stack<double> &mem) {
+  auto const n_out = problem.n_out();
+  detail::check_eval_dimensions(problem, points, n_out);
+  if(points.n_rows == 0)
+    return arma::mat(0, n_out);
+
+  arma::mat const view(const_cast<double *>(points.memptr()),
+                       points.n_rows, points.n_cols, false, true);
+  arma::mat result = problem.eval(view, mem);
+  detail::check_eval_result(result, points.n_rows, n_out);
+  // mem_state == 0 means the matrix manages its own memory.
+  if(result.mem_state != 0)
+    return arma::mat(result);
+  return result;
+}
 
 } // namespace ghqCpp
 

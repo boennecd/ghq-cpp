@@ -20,6 +20,13 @@
   independent of R types so that bindings for other languages can reuse the C++
   algorithms.
 
+## Armadillo interface
+
+- Give safety and ease of use priority in the Armadillo interface. Keep
+  dimension checks, const input views, and results returned by value.
+- Measure overhead before you optimize the Armadillo interface. Keep the
+  pointer interface available for performance-sensitive code.
+
 ## Licensing
 
 - The repository uses GNU GPL version 3 or later. The R package declares

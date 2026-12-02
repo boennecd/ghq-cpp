@@ -1,4 +1,5 @@
 #include <ghqCpp/ghq-armadillo.h>
+#include <ghqCpp/derivative-check.h>
 #include <testthat.h>
 
 using namespace ghqCpp;
@@ -12,6 +13,8 @@ public:
   double const *expected_point = nullptr;
   size_t output_count = 1;
   bool wrong_shape = false;
+  mutable arma::mat alias_buffer;
+  bool return_alias = false;
 
   size_t n_vars() const override { return 2; }
   size_t n_out() const override { return output_count; }
@@ -23,7 +26,12 @@ protected:
     borrowed_points = points.memptr() == expected_points;
     if(wrong_shape)
       return arma::mat(1, points.n_rows);
-    return arma::exp(-arma::sum(arma::square(points), 1));
+    arma::mat values = arma::exp(-arma::sum(arma::square(points), 1));
+    if(return_alias){
+      alias_buffer = std::move(values);
+      return arma::mat(alias_buffer.memptr(), points.n_rows, 1, false);
+    }
+    return values;
   }
 
   double log_integrand(arma::vec const &point,
@@ -68,6 +76,10 @@ context("Armadillo quadrature interface") {
     expect_true(std::abs(values(0) - std::exp(-5.)) < 1e-14);
     expect_true(std::abs(values(1) - std::exp(-25.)) < 1e-20);
     expect_true(values(2) == 1);
+    ghq_problem const &base = problem;
+    expect_true(arma::approx_equal(ghqCpp::eval(base, points, mem), values,
+                                   "absdiff", 0));
+    expect_true(problem.borrowed_points);
 
     arma::vec const point{1., 2.};
     problem.expected_point = point.memptr();
@@ -85,6 +97,24 @@ context("Armadillo quadrature interface") {
     expect_true(raw_result(0) == 2);
     arma::vec const nodes{0.}, weights{std::sqrt(arma::datum::pi)};
     expect_true(std::abs(ghq(nodes, weights, problem, mem)(0) - 2) < 1e-12);
+  }
+
+  test_that("checked evaluation returns owning results") {
+    gaussian_problem problem;
+    simple_mem_stack<double> mem;
+    problem.return_alias = true;
+    arma::mat const values = ghqCpp::eval(problem, arma::mat(3, 2, arma::fill::zeros), mem);
+    problem.alias_buffer.zeros();
+    expect_true(values(0) == 1);
+    expect_true(values(1) == 1);
+    expect_true(values(2) == 1);
+  }
+
+  test_that("Armadillo callbacks work with the derivative checker") {
+    gaussian_problem problem;
+    simple_mem_stack<double> mem;
+    auto const result = check_adaptive_ghq(problem, {{0.0, 0.0}, {0.5, -0.75}}, mem);
+    expect_true(result.passed());
   }
 
   test_that("adaptive quadrature uses the Armadillo derivative callbacks") {
@@ -119,6 +149,9 @@ context("Armadillo quadrature interface") {
 
     problem.wrong_shape = true;
     CATCH_REQUIRE_THROWS_AS(ghqCpp::eval(problem, arma::mat(3, 2), mem),
+                            std::invalid_argument);
+    ghq_problem const &base = problem;
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::eval(base, arma::mat(3, 2), mem),
                             std::invalid_argument);
     CATCH_REQUIRE_THROWS_AS(ghqCpp::log_integrand_grad(problem, arma::vec(2), mem),
                             std::invalid_argument);
