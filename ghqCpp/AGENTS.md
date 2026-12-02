@@ -22,6 +22,8 @@
 
 ## Armadillo interface
 
+- Keep the pointer-based implementation as the core of the package.
+  Always build the Armadillo interface on top of it.
 - Give safety and ease of use priority in the Armadillo interface. Keep
   dimension checks, const input views, and results returned by value.
 - Measure overhead before you optimize the Armadillo interface. Keep the
