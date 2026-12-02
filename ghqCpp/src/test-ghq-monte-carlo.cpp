@@ -38,6 +38,11 @@ struct hermite_rule {
   arma::vec weights;
 
   explicit hermite_rule(arma::uword order) {
+    if(order == 1) {
+      nodes.zeros(1);
+      weights = {std::sqrt(arma::datum::pi)};
+      return;
+    }
     // The Golub-Welsch construction for the weight function exp(-x^2).
     arma::vec off_diagonal(order - 1);
     for(arma::uword i = 0; i < order - 1; ++i)
@@ -66,6 +71,21 @@ void check_expectation(ghqCpp::ghq_problem const &problem,
 
   expect_true(quadrature_error < 1e-6);
   expect_true(std::abs(estimate - reference.mean) < quadrature_error + monte_carlo_error);
+
+  std::vector<hermite_rule> levels;
+  std::vector<ghqCpp::ghq_data> rules;
+  levels.reserve(24);
+  for(unsigned i = 1; i <= 24; ++i) {
+    levels.emplace_back(i);
+    rules.push_back(levels.back().data());
+  }
+  double const sparse_refined = ghqCpp::ghq(rules, problem, mem)[0];
+  rules.resize(16);
+  double const sparse = ghqCpp::ghq(rules, problem, mem)[0];
+  double const sparse_error = std::abs(sparse - sparse_refined);
+  expect_true(sparse_error < 1e-6);
+  expect_true(std::abs(sparse - reference.mean) < sparse_error + monte_carlo_error);
+  expect_true(std::abs(sparse_refined - refined) < 1e-7);
 }
 
 } // namespace
@@ -117,5 +137,98 @@ context("Gauss-Hermite quadrature agrees with direct Monte Carlo") {
     ghqCpp::adaptive_problem const adaptive(problem, mem);
     check_expectation(problem, reference, mem);
     check_expectation(adaptive, reference, mem);
+  }
+}
+
+namespace {
+struct moments : ghqCpp::ghq_problem {
+  size_t dim;
+  std::vector<std::vector<unsigned>> powers;
+  mutable size_t post_calls = 0;
+
+  moments(size_t dim, unsigned degree) : dim(dim) {
+    std::vector<unsigned> tuple(dim);
+    auto enumerate = [&](auto &self, size_t axis, unsigned remaining) -> void {
+      if(axis == dim) {
+        powers.push_back(tuple);
+        return;
+      }
+      for(unsigned p = 0; p <= remaining; ++p) {
+        tuple[axis] = p;
+        self(self, axis + 1, remaining - p);
+      }
+    };
+    enumerate(enumerate, 0, degree);
+  }
+
+  size_t n_vars() const override { return dim; }
+  size_t n_out() const override { return powers.size(); }
+  void eval(double const *points, size_t rows, double *out,
+            ghqCpp::simple_mem_stack<double> &) const override {
+    for(auto const &tuple : powers)
+      for(size_t row = 0; row < rows; ++row) {
+        double product = 1;
+        for(size_t axis = 0; axis < dim; ++axis)
+          product *= std::pow(points[row + rows * axis], tuple[axis]);
+        *out++ = product;
+      }
+  }
+  void post_process(double *, ghqCpp::simple_mem_stack<double> &) const override {
+    ++post_calls;
+  }
+};
+}
+
+context("Gaussian Smolyak rule") {
+  test_that("signed weights can give a negative estimate for a positive function") {
+    struct peaked : ghqCpp::ghq_problem {
+      size_t n_vars() const override { return 2; }
+      size_t n_out() const override { return 1; }
+      void eval(double const *x, size_t n, double *out,
+                ghqCpp::simple_mem_stack<double> &) const override {
+        for(size_t i = 0; i < n; ++i)
+          out[i] = std::exp(-2 * (x[i]*x[i] + x[n+i]*x[n+i]));
+      }
+    } problem;
+    hermite_rule const first(1), second(2);
+    std::vector<ghqCpp::ghq_data> const rules{first.data(), second.data()};
+    ghqCpp::simple_mem_stack<double> mem;
+    double const estimate = ghqCpp::ghq(rules, problem, mem, 3)[0];
+    expect_true(std::abs(estimate - (2 * std::exp(-2.) - 1)) < 1e-14);
+  }
+
+  test_that("normal moments through total degree 2k-1, also across partial batches") {
+    ghqCpp::simple_mem_stack<double> mem;
+    std::vector<hermite_rule> owned;
+    owned.reserve(4);
+    std::vector<ghqCpp::ghq_data> rules;
+    for(unsigned k = 1; k <= 4; ++k) {
+      owned.emplace_back(k);
+      rules.push_back(owned.back().data());
+      for(unsigned dim = 1; dim <= 3; ++dim) {
+        moments problem(dim, 2 * k - 1);
+        for(unsigned batch : {1u, 7u, 128u}) {
+          auto const result = ghqCpp::ghq(rules, problem, mem, batch);
+          for(size_t i = 0; i < result.size(); ++i) {
+            double expected = 1;
+            for(unsigned p : problem.powers[i]) {
+              if(p % 2)
+                expected = 0;
+              for(unsigned j = 1; j < p; j += 2)
+                expected *= j;
+            }
+            expect_true(std::abs(result[i] - expected) < 1e-11);
+          }
+          if(dim == 1) {
+            arma::vec const tensor(ghqCpp::ghq(rules.back(), problem, mem, batch));
+            expect_true(arma::norm(arma::vec(result) - tensor, "inf") < 1e-11);
+          }
+        }
+        expect_true(problem.post_calls == (dim == 1 ? 6 : 3));
+      }
+    }
+    moments problem(2, 1);
+    rules.erase(rules.begin());
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::ghq(rules, problem, mem), std::invalid_argument);
   }
 }

@@ -159,6 +159,21 @@ inline void ghq_fill_fixed
     ghq_fill_fixed(lvl - 1, points + n_points, weights, n_points, dat);
 }
 
+inline void accumulate_batch(double *res, size_t n_res, double *outs,
+                             size_t n_points, double const *points, double const *weights,
+                             ghq_problem const &problem, simple_mem_stack<double> &mem) {
+  problem.eval(points, n_points, outs, mem);
+  mem.reset_to_mark();
+
+  char const trans{'T'};
+  int const i_n_points = n_points, i_n_res = n_res, incxy{1};
+  double const alpha{1};
+
+  arma::blas::gemv
+    (&trans, &i_n_points, &i_n_res, &alpha, outs, &i_n_points, weights,
+     &incxy, &alpha, res, &incxy);
+}
+
 inline void ghq_inner
   (double * __restrict__ res, size_t const n_res, double * const outs,
    size_t const lvl, size_t const idx_fix, size_t const n_points,
@@ -167,17 +182,7 @@ inline void ghq_inner
    simple_mem_stack<double> &mem){
   if(lvl == idx_fix){
     // evaluate the integrand and add the result
-    problem.eval(points, n_points, outs, mem);
-    mem.reset_to_mark();
-
-    char const trans{'T'};
-    int const i_n_points = n_points, i_n_res = n_res, incxy{1};
-    double const alpha{1};
-
-    arma::blas::gemv
-      (&trans, &i_n_points, &i_n_res, &alpha, outs, &i_n_points, weights,
-       &incxy, &alpha, res, &incxy);
-
+    accumulate_batch(res, n_res, outs, n_points, points, weights, problem, mem);
     return;
   }
 

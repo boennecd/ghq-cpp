@@ -1,5 +1,9 @@
 # ghqCpp 0.1.0
 
+- Supply Hermite rules of orders 1 through k to `ghq()` to use Gaussian
+  Smolyak quadrature. The vignette compares runtime and likelihood error
+  for fixed and adaptive tensor and sparse rules.
+
 - Add checked Armadillo functions for existing quadrature problems. Derive from
   `arma_problem` to define callbacks that take read-only Armadillo views and
   return their results.

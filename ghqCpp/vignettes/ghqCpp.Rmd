@@ -56,6 +56,7 @@ for your platform.
 #endif
 
 #include <ghqCpp/ghq-armadillo.h>
+#include <ghqCpp/rcpp-rule.h>
 #include <ghqCpp/derivative-check.h>
 
 // [[Rcpp::depends(ghqCpp, psqn, RcppArmadillo)]]
@@ -112,16 +113,15 @@ protected:
 // [[Rcpp::export(rng = false)]]
 double poisson_integral(const arma::vec &y, const arma::vec &eta,
                         const arma::mat &Z, const arma::mat &Sigma,
-                        const arma::vec &nodes, const arma::vec &weights,
-                        bool adaptive) {
+                        const Rcpp::List &rule, bool adaptive) {
   ghqCpp::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(y, eta, Z);
   const ghqCpp::rescale_problem<> problem(Sigma, cluster);
   if (adaptive) {
     const ghqCpp::adaptive_problem adapted(problem, workspace);
-    return ghqCpp::ghq(nodes, weights, adapted, workspace)[0];
+    return ghqCpp::integrate_r_rule(rule, adapted, workspace)[0];
   }
-  return ghqCpp::ghq(nodes, weights, problem, workspace)[0];
+  return ghqCpp::integrate_r_rule(rule, problem, workspace)[0];
 }
 
 // [[Rcpp::export(rng = false)]]
@@ -156,24 +156,33 @@ eta <- log(x = c(0.9, 1, 1.1, 1)) - rowSums(x = (Z %*% Sigma) * Z) / 2
 `rescale_problem` applies the covariance. `adaptive_problem` uses the
 derivatives to find the mode and scale the rule around it.
 
-Use the same eight-node rule for both methods. `fastGHQuad::gaussHermiteData()`
-supplies nodes and weights for the weight function $\exp(-x^2)$.
-The kernel scales them for a standard normal distribution. There are eight
-nodes in each dimension, so this three-dimensional rule has $8^3$ points.
+Choose the grid and adaptation separately. Pass one Hermite rule for a
+tensor grid. Pass a list of rules of orders 1 through $k$ for a Gaussian
+Smolyak grid of level $k$. Both inputs use weights for $\exp(-x^2)$.
+The kernel converts each rule to standard normal coordinates.
+
+The tensor rule evaluates all $k^D$ combinations. The Smolyak rule
+combines lower-order tensor grids with signed weights. It evaluates
+repeated points each time they occur. A coarse sparse rule can give a
+nonpositive estimate for a positive likelihood. Check convergence before
+taking its logarithm. See [Heiss and Winschel (2008)](https://doi.org/10.1016/j.jeconom.2007.12.004).
 
 ```{r eight-node-rule, purl = FALSE}
 cluster_likelihood <- function(rule, adaptive) {
   poisson_integral(y = y, eta = eta, Z = Z, Sigma = Sigma,
-                   nodes = rule$x, weights = rule$w, adaptive = adaptive)
+                   rule = rule, adaptive = adaptive)
 }
-
-rule8 <- fastGHQuad::gaussHermiteData(n = 8L)
+make_levels <- function(k) {
+  lapply(X = seq_len(length.out = k), FUN = function(i) fastGHQuad::gaussHermiteData(n = i))
+}
+levels8 <- make_levels(k = 8L)
 data.frame(
-  method = c("Fixed", "Adaptive"),
-  likelihood = c(
-    cluster_likelihood(rule = rule8, adaptive = FALSE),
-    cluster_likelihood(rule = rule8, adaptive = TRUE)
-  )
+  grid = rep(x = c("Tensor", "Smolyak"), each = 2L),
+  adaptive = rep(x = c(FALSE, TRUE), times = 2L),
+  likelihood = c(cluster_likelihood(rule = levels8[[8L]], adaptive = FALSE),
+                 cluster_likelihood(rule = levels8[[8L]], adaptive = TRUE),
+                 cluster_likelihood(rule = levels8, adaptive = FALSE),
+                 cluster_likelihood(rule = levels8, adaptive = TRUE))
 )
 ```
 
@@ -213,56 +222,43 @@ reference_check <- cluster_likelihood(
 stopifnot(abs(x = reference - reference_check) < 1e-12)
 ```
 
-`microbenchmark` reports elapsed time per call. The plot uses the median
-of ten runs for each method and node count. Timing includes the R call,
-covariance setup, and mode finding for the adaptive method. The rules
-are ready before timing starts.
+`microbenchmark` reports elapsed time per call. Each point shows the median
+of ten calls. Timing includes the R call, covariance setup, grid traversal,
+and mode finding for adaptive quadrature. Generate the one-dimensional
+rules before timing. Use the horizontal axis to compare accuracy at a
+given runtime. Points at the reference discrepancy are unresolved.
 
 ```{r measure-rules, purl = FALSE}
-measure_rule <- function(n) {
-  rule <- fastGHQuad::gaussHermiteData(n = n)
-  timing <- microbenchmark::microbenchmark(
-    fixed = cluster_likelihood(rule = rule, adaptive = FALSE),
-    adaptive = cluster_likelihood(rule = rule, adaptive = TRUE),
-    times = 10L
-  )
-  medians <- tapply(X = timing$time, INDEX = timing$expr, FUN = median) / 1e3
-  c(
-    fixed_us = medians[["fixed"]],
-    adaptive_us = medians[["adaptive"]],
-    fixed_error = abs(x = cluster_likelihood(rule = rule, adaptive = FALSE) - reference),
-    adaptive_error = abs(x = cluster_likelihood(rule = rule, adaptive = TRUE) - reference)
-  )
+settings <- expand.grid(grid = c("Tensor", "Smolyak"), adaptive = c(FALSE, TRUE),
+                        stringsAsFactors = FALSE)
+resolution <- max(abs(x = reference - reference_check),
+                  .Machine$double.eps * abs(x = reference))
+measure_setting <- function(grid, adaptive) {
+  orders <- if (grid == "Tensor") c(2L, 4L, 8L, 16L, 32L) else c(2L, 4L, 6L, 8L, 12L)
+  vapply(X = orders, FUN.VALUE = c(us = 0, error = 0), FUN = function(k) {
+    rule <- if (grid == "Tensor") fastGHQuad::gaussHermiteData(n = k) else make_levels(k = k)
+    value <- cluster_likelihood(rule = rule, adaptive = adaptive)
+    timing <- microbenchmark::microbenchmark(
+      cluster_likelihood(rule = rule, adaptive = adaptive), times = 10L)
+    c(us = median(x = timing$time) / 1e3, error = abs(x = value - reference))
+  })
 }
-
-node_counts <- c(2L, 4L, 8L, 16L, 32L)
-results <- vapply(X = node_counts, FUN = measure_rule, FUN.VALUE = numeric(length = 4L))
+results <- Map(f = measure_setting, grid = settings$grid, adaptive = settings$adaptive)
 ```
 
-Both methods need to refine the rule for this cluster. The error plot shows
-the absolute difference from the reference, with machine epsilon as the
-lower limit.
-
-```{r speed-and-error, echo = FALSE, purl = FALSE, fig.width = 7, fig.height = 3.5, fig.alt = "Runtime and absolute likelihood error by nodes per dimension for fixed and adaptive quadrature"}
-old_par <- par(mfrow = c(1, 2), mar = c(4, 4.7, 1, 1), las = 1)
-colors <- c("#1F5A8A", "#AF5021")
-symbols <- c(16, 17)
-draw_comparison <- function(fixed, adaptive, ylab, log) {
-  matplot(
-    x = node_counts, y = cbind(fixed, adaptive), type = "b", log = log,
-    col = colors, pch = symbols, lty = 1:2, xaxt = "n",
-    xlab = "Nodes per dimension", ylab = ylab
-  )
-  axis(side = 1, at = node_counts)
+```{r speed-and-error, echo = FALSE, purl = FALSE, fig.width = 7, fig.height = 4, fig.alt = "Absolute Poisson likelihood error versus median runtime for fixed and adaptive tensor and Smolyak rules"}
+points_all <- do.call(what = cbind, args = results)
+colors <- c("#176A89", "#B95D29", "#176A89", "#B95D29")
+plot(x = points_all["us", ], y = pmax(points_all["error", ], resolution),
+     type = "n", log = "xy", xlab = "Median runtime per call (microseconds)",
+     ylab = "Absolute likelihood error")
+for (i in seq_along(along.with = results)) {
+  lines(x = results[[i]]["us", ], y = pmax(results[[i]]["error", ], resolution),
+        type = "b", pch = 14L + i, col = colors[i], lty = 1L + settings$adaptive[i])
 }
-draw_comparison(fixed = results["fixed_us", ], adaptive = results["adaptive_us", ],
-                ylab = "Runtime per call (microseconds)", log = "xy")
-draw_comparison(fixed = pmax(results["fixed_error", ], .Machine$double.eps),
-                adaptive = pmax(results["adaptive_error", ], .Machine$double.eps),
-                ylab = "Absolute error", log = "xy")
-legend(x = "bottomleft", legend = c("Fixed", "Adaptive"), col = colors,
-       pch = symbols, lty = 1:2, bty = "n")
-par(old_par)
+legend(x = "topright", bty = "n", legend = paste(
+  ifelse(test = settings$adaptive, yes = "Adaptive", no = "Fixed"), settings$grid),
+  col = colors, pch = 15:18, lty = 1L + settings$adaptive)
 ```
 
 ## Use the pointer interface
@@ -314,7 +310,7 @@ Compile the file, then call the exported function.
 
 ```{r eval = FALSE, purl = FALSE}
 Rcpp::sourceCpp(file = "second-moment.cpp")
-second_moment(nodes = rule8$x, weights = rule8$w)
+second_moment(nodes = levels8[[8L]]$x, weights = levels8[[8L]]$w)
 ```
 
 The function `second_moment()` returns 3, the expected squared norm of a
@@ -337,8 +333,8 @@ ghqCpp::expected_survival_term(
   ws = 1,
   M = matrix(data = 0, nrow = 1L, ncol = 3L),
   Sigma = Sigma,
-  nodes = rule8$x,
-  weights = rule8$w,
+  nodes = levels8[[8L]]$x,
+  weights = levels8[[8L]]$w,
   use_adaptive = FALSE
 )
 ```
