@@ -43,6 +43,7 @@ package build tools for your platform.
 
 #include <ghqCpp/ghq-armadillo.h>
 #include <ghqCpp/rcpp-rule.h>
+#include <ghqCpp/genz-keister.h>
 #include <ghqCpp/derivative-check.h>
 
 // [[Rcpp::depends(ghqCpp, psqn, RcppArmadillo)]]
@@ -103,11 +104,18 @@ double poisson_integral(const arma::vec &y, const arma::vec &eta,
   ghqCpp::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(y, eta, Z);
   const ghqCpp::rescale_problem<> problem(Sigma, cluster);
+  auto integrate = [&](const ghqCpp::ghq_problem &model) {
+    if (rule.containsElementNamed("gk_level")) {
+      const auto grid = ghqCpp::genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
+      return ghqCpp::ghq(grid, model, workspace)[0];
+    }
+    return ghqCpp::integrate_r_rule(rule, model, workspace)[0];
+  };
   if (adaptive) {
     const ghqCpp::adaptive_problem adapted(problem, workspace);
-    return ghqCpp::integrate_r_rule(rule, adapted, workspace)[0];
+    return integrate(adapted);
   }
-  return ghqCpp::integrate_r_rule(rule, problem, workspace)[0];
+  return integrate(problem);
 }
 
 // [[Rcpp::export(rng = false)]]
@@ -147,11 +155,18 @@ tensor grid. Pass a list of rules of orders 1 through $k$ for a Gaussian
 Smolyak grid of level $k$. Both inputs use weights for $\exp(-x^2)$. The
 kernel converts each rule to standard normal coordinates.
 
-The tensor rule evaluates all $k^D$ combinations. The Smolyak rule
-combines lower-order tensor grids with signed weights. It evaluates
-repeated points each time they occur. A coarse sparse rule can give a
-nonpositive estimate for a positive likelihood. Check convergence before
-taking its logarithm. See [Heiss and Winschel
+For a nested sparse grid, pass `list(gk_level = k)` to this example. The
+Genz–Keister rules extend earlier Hermite rules and share their nodes.
+The package supplies the tables and evaluates each distinct point once.
+Levels 1 through 16 use the smallest available one-dimensional rule
+exact through degree $2k-1$. [Genz and Keister
+(1996)](https://doi.org/10.1016/0377-0427(95)00232-4)
+
+The tensor rule evaluates all $k^D$ combinations. The ordinary Hermite
+Smolyak path combines lower-order tensor grids with signed weights. It
+evaluates repeated points each time they occur. A coarse sparse rule can
+give a nonpositive estimate for a positive likelihood. Check convergence
+before taking its logarithm. See [Heiss and Winschel
 (2008)](https://doi.org/10.1016/j.jeconom.2007.12.004).
 
 ``` r
@@ -164,20 +179,24 @@ make_levels <- function(k) {
 }
 levels8 <- make_levels(k = 8L)
 data.frame(
-  grid = rep(x = c("Tensor", "Smolyak"), each = 2L),
-  adaptive = rep(x = c(FALSE, TRUE), times = 2L),
+  grid = rep(x = c("Tensor", "Smolyak", "Genz–Keister"), each = 2L),
+  adaptive = rep(x = c(FALSE, TRUE), times = 3L),
   likelihood = c(cluster_likelihood(rule = levels8[[8L]], adaptive = FALSE),
                  cluster_likelihood(rule = levels8[[8L]], adaptive = TRUE),
                  cluster_likelihood(rule = levels8, adaptive = FALSE),
-                 cluster_likelihood(rule = levels8, adaptive = TRUE))
+                 cluster_likelihood(rule = levels8, adaptive = TRUE),
+                 cluster_likelihood(rule = list(gk_level = 8L), adaptive = FALSE),
+                 cluster_likelihood(rule = list(gk_level = 8L), adaptive = TRUE))
 )
 ```
 
-    ##      grid adaptive   likelihood
-    ## 1  Tensor    FALSE 0.0039193892
-    ## 2  Tensor     TRUE 0.0039049979
-    ## 3 Smolyak    FALSE 0.0008861451
-    ## 4 Smolyak     TRUE 0.0039040060
+    ##           grid adaptive   likelihood
+    ## 1       Tensor    FALSE 0.0039193892
+    ## 2       Tensor     TRUE 0.0039049979
+    ## 3      Smolyak    FALSE 0.0008861451
+    ## 4      Smolyak     TRUE 0.0039040060
+    ## 5 Genz–Keister    FALSE 0.0039353384
+    ## 6 Genz–Keister     TRUE 0.0039057049
 
 To evaluate the integrand at specific points, use
 `ghqCpp::eval(problem, points, workspace)`. The checked functions raise
@@ -219,20 +238,22 @@ stopifnot(abs(x = reference - reference_check) < 1e-12)
 
 `microbenchmark` reports elapsed time per call. Each point shows the
 median of ten calls. Timing includes the R call, covariance setup, grid
-traversal, and mode finding for adaptive quadrature. Generate the
-one-dimensional rules before timing. Use the horizontal axis to compare
-accuracy at a given runtime. Points at the reference discrepancy are
-unresolved.
+traversal, and mode finding for adaptive quadrature. The Genz–Keister
+timing includes preparation on every call. For repeated calls, keep the
+grid as shown below. Generate the one-dimensional rules before timing.
+Use the horizontal axis to compare accuracy at a given runtime. Points
+at the reference discrepancy are unresolved.
 
 ``` r
-settings <- expand.grid(grid = c("Tensor", "Smolyak"), adaptive = c(FALSE, TRUE),
+settings <- expand.grid(grid = c("Tensor", "Smolyak", "Genz–Keister"), adaptive = c(FALSE, TRUE),
                         stringsAsFactors = FALSE)
 resolution <- max(abs(x = reference - reference_check),
                   .Machine$double.eps * abs(x = reference))
 measure_setting <- function(grid, adaptive) {
   orders <- if (grid == "Tensor") c(2L, 4L, 8L, 16L, 32L) else c(2L, 4L, 6L, 8L, 12L)
   vapply(X = orders, FUN.VALUE = c(us = 0, error = 0), FUN = function(k) {
-    rule <- if (grid == "Tensor") fastGHQuad::gaussHermiteData(n = k) else make_levels(k = k)
+    rule <- switch(grid, Tensor = fastGHQuad::gaussHermiteData(n = k),
+                   Smolyak = make_levels(k = k), list(gk_level = k))
     value <- cluster_likelihood(rule = rule, adaptive = adaptive)
     timing <- microbenchmark::microbenchmark(
       cluster_likelihood(rule = rule, adaptive = adaptive), times = 10L)
@@ -242,7 +263,7 @@ measure_setting <- function(grid, adaptive) {
 results <- Map(f = measure_setting, grid = settings$grid, adaptive = settings$adaptive)
 ```
 
-<img src="man/figures/README-speed-and-error-1.png" alt="Absolute Poisson likelihood error versus median runtime for fixed and adaptive tensor and Smolyak rules"  />
+<img src="man/figures/README-speed-and-error-1.png" alt="Absolute Poisson likelihood error versus median runtime for fixed and adaptive tensor, ordinary Smolyak, and Genz–Keister rules"  />
 
 ## Use the pointer interface
 
@@ -262,6 +283,10 @@ and curvature. Use the same dimension for all calls.
 // levels is a std::vector<ghqCpp::ghq_data>.
 ghqCpp::prepared_smolyak grid(levels, problem.n_vars());
 auto result = ghqCpp::ghq(grid, problem, workspace);
+
+// With <ghqCpp/genz-keister.h>, use a built-in nested grid.
+auto nested = ghqCpp::genz_keister(problem.n_vars(), 8);
+auto nested_result = ghqCpp::ghq(nested, problem, workspace);
 ```
 
 Preparation merges equal coordinates. When generating odd-order Hermite

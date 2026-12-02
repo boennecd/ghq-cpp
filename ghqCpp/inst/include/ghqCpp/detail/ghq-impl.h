@@ -174,15 +174,12 @@ inline void accumulate_batch(double *res, size_t n_res, double *outs,
      &incxy, &alpha, res, &incxy);
 }
 
-inline void ghq_inner
-  (double * __restrict__ res, size_t const n_res, double * const outs,
-   size_t const lvl, size_t const idx_fix, size_t const n_points,
-   size_t const n_vars, double * const points, double const * weights,
-   ghq_problem const &problem, ghq_data const &dat,
-   simple_mem_stack<double> &mem){
-  if(lvl == idx_fix){
-    // evaluate the integrand and add the result
-    accumulate_batch(res, n_res, outs, n_points, points, weights, problem, mem);
+template<class Batch>
+inline void ghq_inner(size_t lvl, size_t idx_fix, size_t n_points, size_t n_vars,
+                      double *points, double const *weights, ghq_data const &dat,
+                      simple_mem_stack<double> &mem, Batch &batch) {
+  if(lvl == idx_fix) {
+    batch(points, weights, n_points);
     return;
   }
 
@@ -199,27 +196,15 @@ inline void ghq_inner
     }
 
     // run the next level
-    ghq_inner(res, n_res, outs, lvl - 1, idx_fix, n_points, n_vars, points,
-              weights_scaled, problem, dat, mem);
+    ghq_inner(lvl - 1, idx_fix, n_points, n_vars, points, weights_scaled,
+              dat, mem, batch);
   }
 }
-} // namespace detail
 
-inline void ghq
-  (double * __restrict__ res, ghq_data const &ghq_data_in,
-   ghq_problem const &problem, simple_mem_stack<double> &mem,
-   size_t const target_size){
-  size_t const n_nodes{ghq_data_in.n_nodes},
-               n_vars{problem.n_vars()},
-               n_out{problem.n_out()};
-
-  // checks
-  if(n_out < 1)
-    return;
-  else if(n_nodes < 1)
-    throw std::invalid_argument("n_nodes < 1");
-  else if(n_vars < 1)
-    throw std::invalid_argument("n_vars < 1");
+template<class Batch>
+inline void visit_tensor_batches(ghq_data const &ghq_data_in, size_t n_vars, size_t n_out,
+                                 simple_mem_stack<double> &mem, size_t target_size, Batch batch) {
+  size_t const n_nodes = ghq_data_in.n_nodes;
 
   // determine the maximum number of points we will use and the "fixed" level
   size_t idx_fix{1};
@@ -239,8 +224,6 @@ inline void ghq
 
   // initialize the objects before the computation
   std::fill(weights, weights + n_points, 1);
-  std::fill(res, res + n_out, 0);
-
   for(size_t i = 0; i < n_nodes; ++i){
     ghq_nodes[i] = ghq_data_in.nodes[i] * 1.4142135623731;  // sqrt(2)
     ghq_weigths[i] = ghq_data_in.weights[i] * 0.564189583547756; // 1 / sqrt(pi)
@@ -254,9 +237,26 @@ inline void ghq
     (idx_fix, points + n_points * (n_vars - idx_fix), weights, n_points,
      ghq_data_use);
 
-  detail::ghq_inner(res, n_out, outs, n_vars, idx_fix, n_points, n_vars, points,
-            weights, problem, ghq_data_use, mem);
+  auto visit = [&](double const *x, double const *w, size_t n) {
+    batch(x, w, n, outs);
+  };
+  ghq_inner(n_vars, idx_fix, n_points, n_vars, points, weights, ghq_data_use, mem, visit);
+}
+} // namespace detail
 
+inline void ghq(double * __restrict__ res, ghq_data const &rule, ghq_problem const &problem,
+                simple_mem_stack<double> &mem, size_t target_size) {
+  auto const n_out = problem.n_out();
+  if(n_out == 0) return;
+  auto const n_vars = problem.n_vars();
+  if(rule.n_nodes == 0 || n_vars == 0)
+    throw std::invalid_argument("Supply at least one node and one variable");
+  auto caller_memory = mem.set_mark_raii();
+  std::fill_n(res, n_out, 0.);
+  detail::visit_tensor_batches(rule, n_vars, n_out, mem, target_size,
+    [&](double const *points, double const *weights, size_t n, double *outs) {
+      detail::accumulate_batch(res, n_out, outs, n, points, weights, problem, mem);
+    });
   problem.post_process(res, mem);
 }
 

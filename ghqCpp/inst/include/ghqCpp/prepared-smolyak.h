@@ -15,6 +15,9 @@ class prepared_smolyak {
   size_t dimension, batch_size;
   std::vector<double> points, weights;
 
+  prepared_smolyak(size_t dim, size_t size) : dimension(dim), batch_size(size) { }
+  friend prepared_smolyak genz_keister(size_t, size_t, size_t);
+
 public:
   prepared_smolyak(std::vector<ghq_data> const &rules, size_t dim,
                    size_t target_size = 128) : dimension(dim), batch_size(target_size) {

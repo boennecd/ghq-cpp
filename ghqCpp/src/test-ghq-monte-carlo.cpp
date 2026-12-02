@@ -1,7 +1,8 @@
 #include <ghqCpp/integrand-expected-survival.h>
 #include <ghqCpp/integrand-mixed-mult-logit-term.h>
 #include <testthat.h>
-#include <ghqCpp/prepared-smolyak.h>
+#include <ghqCpp/genz-keister.h>
+#include <ghqCpp/integrand-probit-term.h>
 
 #include <cmath>
 #include <random>
@@ -72,6 +73,13 @@ void check_expectation(ghqCpp::ghq_problem const &problem,
 
   expect_true(quadrature_error < 1e-6);
   expect_true(std::abs(estimate - reference.mean) < quadrature_error + monte_carlo_error);
+
+  double const nested = ghqCpp::ghq(ghqCpp::genz_keister(problem.n_vars(), 12), problem, mem)[0];
+  double const nested_fine = ghqCpp::ghq(ghqCpp::genz_keister(problem.n_vars(), 16), problem, mem)[0];
+  double const nested_error = std::abs(nested - nested_fine);
+  expect_true(nested_error < 2e-6);
+  expect_true(std::abs(nested_fine - refined) < 1e-6);
+  expect_true(std::abs(nested - reference.mean) < nested_error + monte_carlo_error);
 
   std::vector<hermite_rule> levels;
   std::vector<ghqCpp::ghq_data> rules;
@@ -182,6 +190,26 @@ struct moments : ghqCpp::ghq_problem {
 };
 }
 
+context("Tensor quadrature workspace") {
+  test_that("post-processing can allocate scratch beside a stack-backed result") {
+    struct constant : moments {
+      constant() : moments(1, 0) {}
+      void post_process(double *, ghqCpp::simple_mem_stack<double> &mem) const override {
+        *mem.get(1) = -123.;
+      }
+    } problem;
+    ghqCpp::simple_mem_stack<double> mem;
+    double *result = mem.get(1);
+    hermite_rule rule(3);
+    ghqCpp::ghq(result, rule.data(), problem, mem);
+    expect_true(std::abs(*result - 1.) < 1e-14);
+
+    ghqCpp::ghq_data empty{nullptr, nullptr, 0};
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::ghq(result, empty, problem, mem), std::invalid_argument);
+    expect_true(std::abs(*result - 1.) < 1e-14);
+  }
+}
+
 context("Gaussian Smolyak rule") {
   test_that("prepared grids own merged points and can be reused across problems") {
     auto make_grid = []() {
@@ -260,5 +288,129 @@ context("Gaussian Smolyak rule") {
     moments problem(2, 1);
     rules.erase(rules.begin());
     CATCH_REQUIRE_THROWS_AS(ghqCpp::ghq(rules, problem, mem), std::invalid_argument);
+  }
+}
+
+context("Nested Genz-Keister quadrature") {
+  test_that("the accuracy schedule integrates standard normal moments") {
+    ghqCpp::simple_mem_stack<double> mem;
+    for(unsigned level = 1; level <= 16; ++level) {
+      for(unsigned d = 1; d <= (level <= 6 ? 3u : 1u); ++d) {
+        moments problem(d, 2 * level - 1);
+        auto const grid = ghqCpp::genz_keister(d, level, 7);
+        auto const result = ghqCpp::ghq(grid, problem, mem);
+        for(size_t i = 0; i < result.size(); ++i) {
+          double expected = 1.;
+          for(auto p : problem.powers[i]) {
+            if(p % 2) expected = 0.;
+            for(unsigned j = 1; j < p; j += 2) expected *= j;
+          }
+          // High odd powers can have large absolute summation residuals.
+          double scale = 1.;
+          for(auto p : problem.powers[i])
+            scale *= std::pow(2., p / 2.) * std::tgamma((p + 1.) / 2.) / std::sqrt(arma::datum::pi);
+          expect_true(std::abs(result[i] - expected) < 2e-12 * std::max(1., scale));
+        }
+      }
+    }
+    expect_true(ghqCpp::genz_keister(5, 3).n_points() == 51);
+    expect_true(ghqCpp::genz_keister(5, 7).n_points() == 2033);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::genz_keister(2, 0), std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::genz_keister(2, 17), std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::genz_keister(512, 16), std::length_error);
+  }
+
+  test_that("probit and logit times probit agree with independent Gaussian expectations") {
+    using namespace ghqCpp;
+    arma::vec const z{0.4, -0.3};
+    arma::mat const eta{{0.2, -0.4}, {-0.3, 0.5}};
+    arma::uvec const categories{0, 2};
+    mixed_probit_term<> probit(1.2, -0.2, z);
+    mixed_mult_logit_term<> logit(eta, categories);
+    combined_problem combined({&logit, &probit});
+    auto const reference = normal_expectation([](double u, double v) {
+      double const p = 0.5 * std::erfc(-(-0.2 + 0.4*u - 0.3*v) / (1.2*std::sqrt(2.)));
+      double const p0 = 1. / (1. + std::exp(0.2+u) + std::exp(-0.3+v));
+      double const p2 = std::exp(0.5+v) / (1. + std::exp(-0.4+u) + std::exp(0.5+v));
+      return p * p0 * p2;
+    });
+    simple_mem_stack<double> mem;
+    rescale_problem<> joint(covariance, combined), marginal(covariance, probit);
+    adaptive_problem adapted_joint(joint, mem), adapted_marginal(marginal, mem);
+    check_expectation(joint, reference, mem);
+    check_expectation(adapted_joint, reference, mem);
+    double const sd = std::sqrt(1.2*1.2 + arma::as_scalar(z.t() * covariance * z));
+    double const exact = 0.5 * std::erfc(0.2 / (sd * std::sqrt(2.)));
+    auto const grid = genz_keister(2, 16);
+    expect_true(std::abs(ghq(grid, marginal, mem)[0] - exact) < 1e-12);
+    expect_true(std::abs(ghq(grid, adapted_marginal, mem)[0] - exact) < 1e-12);
+  }
+
+  test_that("fixed and adaptive nested rules integrate all built-in gradient terms") {
+    using namespace ghqCpp;
+    arma::vec const z{0.4, -0.3}, offset{-0.5, 0.2}, weights{0.4, 0.7};
+    arma::mat const design{{1., -0.5}, {0.1, 0.7}}, eta{{0.2, -0.4}, {-0.3, 0.5}};
+    arma::uvec const categories{0, 2};
+    mixed_probit_term<true> probit(1.2, -0.2, z);
+    mixed_mult_logit_term<true> logit(eta, categories);
+    expected_survival_term<true> survival(offset, weights, design);
+    combined_problem combined({&logit, &probit});
+    ghq_problem const *terms[] = {&probit, &logit, &survival, &combined};
+    simple_mem_stack<double> mem;
+    hermite_rule ref(36), coarse(32);
+    // Independent 2D combination formula, including repeated 1D rules.
+    // Evaluate each small tensor product literally, without merged points.
+    auto tensor_pair = [&](unsigned i, unsigned j, ghq_problem const &problem) {
+      auto half_rule = [](unsigned level) {
+        size_t r = 0;
+        while(r + 1 < 7 && detail::gk_cost[r + 1] < level) ++r;
+        return r;
+      };
+      auto const rx = half_rule(i), ry = half_rule(j);
+      std::vector<double> out(problem.n_out()), value(problem.n_out());
+      for(int ix = 1 - int(detail::gk_half_size[rx]); ix < int(detail::gk_half_size[rx]); ++ix)
+        for(int iy = 1 - int(detail::gk_half_size[ry]); iy < int(detail::gk_half_size[ry]); ++iy) {
+          double x[] = {std::copysign(detail::gk_abscissae[std::abs(ix)], double(ix)) * std::sqrt(2.),
+                        std::copysign(detail::gk_abscissae[std::abs(iy)], double(iy)) * std::sqrt(2.)};
+          double w = detail::gk_weights[rx][std::abs(ix)] * detail::gk_weights[ry][std::abs(iy)]
+                     / arma::datum::pi;
+          mem.reset();
+          problem.eval(x, 1, value.data(), mem);
+          for(size_t h = 0; h < out.size(); ++h) out[h] += w * value[h];
+        }
+      return out;
+    };
+    for(auto term : terms) {
+      rescale_shift_problem<true> model(covariance, z, *term);
+      adaptive_problem adapted(model, mem);
+      auto const target = ghq(ref.data(), adapted, mem);
+      auto const check = ghq(coarse.data(), adapted, mem);
+      for(auto problem : {static_cast<ghq_problem const *>(&model),
+                          static_cast<ghq_problem const *>(&adapted)}) {
+        for(unsigned k : {3u, 5u, 7u, 12u, 16u}) {
+          CATCH_CAPTURE(k);
+          auto grid = genz_keister(2, k, 11);
+          auto result = ghq(grid, *problem, mem);
+          std::vector<double> oracle(result.size());
+          for(unsigned i = 1; i <= k; ++i) {
+            auto plus = tensor_pair(i, k + 1 - i, *problem);
+            for(size_t h = 0; h < oracle.size(); ++h) oracle[h] += plus[h];
+            if(i < k) {
+              auto minus = tensor_pair(i, k - i, *problem);
+              for(size_t h = 0; h < oracle.size(); ++h) oracle[h] -= minus[h];
+            }
+          }
+          problem->post_process(oracle.data(), mem);
+          for(size_t h = 0; h < result.size(); ++h) {
+            CATCH_CAPTURE(h);
+            expect_true(std::abs(result[h] - oracle[h]) < 2e-12);
+            if(k == 16) {
+              expect_true(std::abs(target[h] - check[h]) < 1e-8);
+              expect_true(std::abs(result[h] - target[h]) < 2e-5);
+            }
+          }
+        }
+      }
+    }
   }
 }

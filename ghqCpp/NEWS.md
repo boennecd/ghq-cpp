@@ -1,5 +1,10 @@
 # ghqCpp 0.1.0
 
+- Use `genz_keister(dimension, level)` for a reusable nested normal-weight
+  quadrature rule. Choose levels 1 through 16 for fixed or adaptive integration.
+- Mixed multinomial logit gradient evaluation now processes adjacent points
+  together and reuses the output buffer.
+
 - Use `prepared_smolyak` to combine repeated nodes and reuse a sparse grid
   across integrations of the same dimension.
 - Supply Hermite rules of orders 1 through k to `ghq()` to use Gaussian
