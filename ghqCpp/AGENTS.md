@@ -11,6 +11,10 @@
   Monte Carlo standard error. Check that the quadrature error is small.
 - Edit `vignettes/ghqCpp.Rmd` to change the README. From the package root,
   run `Rscript tools/render-readme.R` to regenerate the README.
+- In vignette examples, explain a choice of sample values only when it
+  helps readers use the interface or interpret the result.
+- List vignette `Rcpp::sourceCpp()` dependencies in `Suggests` if they
+  appear only in `LinkingTo`. The vignette rebuild needs them at run time.
 
 ## C++ and R boundary
 
@@ -19,6 +23,15 @@
 - Put R-dependent numerical calls behind small adapters. Keep their interfaces
   independent of R types so that bindings for other languages can reuse the C++
   algorithms.
+
+## Armadillo interface
+
+- Keep the pointer-based implementation as the core of the package.
+  Always build the Armadillo interface on top of it.
+- Give safety and ease of use priority in the Armadillo interface. Keep
+  dimension checks, const input views, and results returned by value.
+- Measure overhead before you optimize the Armadillo interface. Keep the
+  pointer interface available for performance-sensitive code.
 
 ## Licensing
 

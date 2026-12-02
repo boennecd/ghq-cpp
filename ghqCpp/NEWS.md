@@ -1,5 +1,8 @@
 # ghqCpp 0.1.0
 
+- Add checked Armadillo functions for existing quadrature problems. Derive from
+  `arma_problem` to define callbacks that take read-only Armadillo views and
+  return their results.
 - Provide C++ headers for fixed and adaptive Gauss-Hermite quadrature.
   Other R packages can use the headers through `LinkingTo`.
 - Add a C++ utility for numerical Jacobians. Use it to compare adaptive
