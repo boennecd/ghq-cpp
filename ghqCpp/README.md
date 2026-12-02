@@ -65,7 +65,7 @@ protected:
   }
 };
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 double gaussian_integral() {
   const double node = 1 / std::sqrt(2.0);
   const double weight = std::sqrt(arma::datum::pi) / 2;
@@ -74,6 +74,8 @@ double gaussian_integral() {
   return ghqCpp::ghq(nodes, weights, gaussian{}, workspace)[0];
 }
 ```
+
+For these deterministic functions, `rng = false` skips Rcpp’s RNG setup.
 
 Compile the file from its directory in R. Then call the exported
 function.
@@ -100,7 +102,7 @@ output is positive and finite. Add this code to `gaussian.cpp`.
 ``` cpp
 #include <ghqCpp/derivative-check.h>
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 bool check_gaussian_derivatives() {
   ghqCpp::simple_mem_stack<double> workspace;
   const auto result =
@@ -150,7 +152,7 @@ public:
   }
 };
 
-// [[Rcpp::export]]
+// [[Rcpp::export(rng = false)]]
 double second_moment() {
   const double node = 1 / std::sqrt(2.0);
   const double weight = std::sqrt(arma::datum::pi) / 2;
