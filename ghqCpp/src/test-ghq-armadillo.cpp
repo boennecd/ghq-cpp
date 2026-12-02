@@ -1,0 +1,142 @@
+#include <ghqCpp/ghq-armadillo.h>
+#include <testthat.h>
+
+using namespace ghqCpp;
+
+namespace {
+class gaussian_problem final : public arma_problem {
+public:
+  mutable bool borrowed_points = false;
+  double const *expected_points = nullptr;
+  mutable bool borrowed_point = false;
+  double const *expected_point = nullptr;
+  size_t output_count = 1;
+  bool wrong_shape = false;
+
+  size_t n_vars() const override { return 2; }
+  size_t n_out() const override { return output_count; }
+
+protected:
+
+  arma::mat eval(arma::mat const &points,
+                 simple_mem_stack<double> &) const override {
+    borrowed_points = points.memptr() == expected_points;
+    if(wrong_shape)
+      return arma::mat(1, points.n_rows);
+    return arma::exp(-arma::sum(arma::square(points), 1));
+  }
+
+  double log_integrand(arma::vec const &point,
+                       simple_mem_stack<double> &) const override {
+    borrowed_point = point.memptr() == expected_point;
+    return -arma::dot(point, point);
+  }
+
+  log_integrand_gradient log_integrand_grad(
+      arma::vec const &point, simple_mem_stack<double> &mem) const override {
+    if(wrong_shape)
+      return {0., arma::vec(1)};
+    return {log_integrand(point, mem), -2 * point};
+  }
+
+  arma::mat log_integrand_hess(arma::vec const &,
+                              simple_mem_stack<double> &) const override {
+    if(wrong_shape)
+      return arma::mat(1, 4);
+    return -2 * arma::eye(2, 2);
+  }
+
+  arma::vec post_process(arma::vec const &result,
+                         simple_mem_stack<double> &) const override {
+    if(wrong_shape)
+      return arma::vec(2);
+    return result + 1;
+  }
+};
+}
+
+context("Armadillo quadrature interface") {
+  test_that("the checked interface borrows points and returns results") {
+    gaussian_problem problem;
+    simple_mem_stack<double> mem;
+    arma::mat const points{{1., 2.}, {3., 4.}, {0., 0.}};
+    problem.expected_points = points.memptr();
+    arma::mat const values = ghqCpp::eval(problem, points, mem);
+    expect_true(problem.borrowed_points);
+    expect_true(values.n_rows == 3);
+    expect_true(values.n_cols == 1);
+    expect_true(std::abs(values(0) - std::exp(-5.)) < 1e-14);
+    expect_true(std::abs(values(1) - std::exp(-25.)) < 1e-20);
+    expect_true(values(2) == 1);
+
+    arma::vec const point{1., 2.};
+    problem.expected_point = point.memptr();
+    expect_true(ghqCpp::log_integrand(problem, point, mem) == -5);
+    expect_true(problem.borrowed_point);
+    auto const gradient = ghqCpp::log_integrand_grad(problem, point, mem);
+    expect_true(gradient.value == -5);
+    expect_true(arma::approx_equal(gradient.gradient, -2 * point, "absdiff", 0));
+    expect_true(arma::approx_equal(
+      ghqCpp::log_integrand_hess(problem, point, mem), -2 * arma::eye(2, 2),
+      "absdiff", 0));
+
+    arma::vec const raw_result{2.};
+    expect_true(ghqCpp::post_process(problem, raw_result, mem)(0) == 3);
+    expect_true(raw_result(0) == 2);
+    arma::vec const nodes{0.}, weights{std::sqrt(arma::datum::pi)};
+    expect_true(std::abs(ghq(nodes, weights, problem, mem)(0) - 2) < 1e-12);
+  }
+
+  test_that("adaptive quadrature uses the Armadillo derivative callbacks") {
+    gaussian_problem problem;
+    simple_mem_stack<double> mem;
+    adaptive_problem const adaptive(problem, mem);
+    arma::vec const nodes{0.}, weights{std::sqrt(arma::datum::pi)};
+    // The expectation of exp(-x'x) under a two-dimensional standard normal
+    // is 1/3. The adaptive rule is exact because its transformed integrand
+    // is constant. The post-processing adds 1.
+    expect_true(std::abs(ghq(nodes, weights, adaptive, mem)(0) - 4. / 3.) < 1e-12);
+  }
+
+  test_that("the checked interface rejects incompatible shapes") {
+    gaussian_problem problem;
+    simple_mem_stack<double> mem;
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::eval(problem, arma::mat(2, 1), mem),
+                            std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::log_integrand(problem, arma::vec(1), mem),
+                            std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::log_integrand_grad(problem, arma::vec(1), mem),
+                            std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::log_integrand_hess(problem, arma::vec(1), mem),
+                            std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::post_process(problem, arma::vec(2), mem),
+                            std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec(2), arma::vec(1), problem, mem),
+                            std::invalid_argument);
+
+    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec(), arma::vec(), problem, mem),
+                            std::invalid_argument);
+
+    problem.wrong_shape = true;
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::eval(problem, arma::mat(3, 2), mem),
+                            std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::log_integrand_grad(problem, arma::vec(2), mem),
+                            std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::log_integrand_hess(problem, arma::vec(2), mem),
+                            std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::post_process(problem, arma::vec(1), mem),
+                            std::invalid_argument);
+  }
+}
+
+context("Armadillo dimension limits") {
+  test_that("the checked interface rejects dimensions before allocation") {
+    gaussian_problem problem;
+    simple_mem_stack<double> mem;
+    problem.output_count = std::numeric_limits<arma::uword>::max();
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::eval(problem, arma::mat(2, 2), mem),
+                            std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{0.}, arma::vec{1.}, problem, mem),
+                            std::invalid_argument);
+  }
+}
