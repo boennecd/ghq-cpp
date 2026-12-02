@@ -1,7 +1,7 @@
 #ifndef GHQCPP_NUMERICAL_DIFFERENTIATION_H
 #define GHQCPP_NUMERICAL_DIFFERENTIATION_H
 
-#include "detail/richardson-extrapolation.h"
+#include <psqn.h>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -49,7 +49,7 @@ std::vector<double> numerical_jacobian(
     std::fill_n(out, n_out, nan);
     evaluate(point.data(), out);
   };
-  using extrapolation = detail::richardson_extrapolation<decltype(evaluate_coordinate)>;
+  using extrapolation = PSQN::richardson_extrapolation<decltype(evaluate_coordinate)>;
   auto const n_components = static_cast<unsigned>(n_out);
   std::vector<double> workspace(extrapolation::n_wk_mem(n_components, order));
   extrapolation differentiate(evaluate_coordinate, order, workspace.data(),
