@@ -12,11 +12,12 @@ public:
   mutable bool borrowed_point = false;
   double const *expected_point = nullptr;
   size_t output_count = 1;
+  size_t variable_count = 2;
   bool wrong_shape = false;
   mutable arma::mat alias_buffer;
   bool return_alias = false;
 
-  size_t n_vars() const override { return 2; }
+  size_t n_vars() const override { return variable_count; }
   size_t n_out() const override { return output_count; }
 
 protected:
@@ -170,6 +171,19 @@ context("Armadillo dimension limits") {
     CATCH_REQUIRE_THROWS_AS(ghqCpp::eval(problem, arma::mat(2, 2), mem),
                             std::invalid_argument);
     CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{0.}, arma::vec{1.}, problem, mem),
+                            std::invalid_argument);
+
+    problem.output_count = 1;
+    problem.variable_count = std::numeric_limits<size_t>::max() - 2;
+    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{0.}, arma::vec{1.}, problem, mem, 1),
+                            std::invalid_argument);
+
+    // Both dimensions fit in BLAS integers, but the batch does not fit
+    // in the workspace.
+    constexpr auto big_size = std::numeric_limits<std::int32_t>::max();
+    problem.variable_count = big_size;
+    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{-1., 1.}, arma::vec{1., 1.},
+                                problem, mem, big_size),
                             std::invalid_argument);
   }
 }

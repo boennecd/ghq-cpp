@@ -177,7 +177,11 @@ bool check_gaussian_derivatives() {
 }
 ```
 
-This example returns `true`. If a check fails, inspect `result.failures`
+Run `Rcpp::compileAttributes()` again to generate both bindings. Add
+`export(gaussian_integral)` and `export(check_gaussian_derivatives)` to
+`NAMESPACE` to call the functions from R.
+
+The derivative check returns `true`. If a check fails, inspect `result.failures`
 for the point and component indices, derivative order, and both values.
 
 ## Try a built-in integrand from R
