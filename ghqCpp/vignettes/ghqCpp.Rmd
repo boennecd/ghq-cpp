@@ -44,61 +44,13 @@ PKG_CPPFLAGS = -DUSE_FC_LEN_T
 PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
 ```
 
-Give `ghq_data` the nodes and weights for the weight function
-$\exp(-x^2)$. Keep the arrays alive while you use the rule.
-The `ghq()` function scales the rule for a standard normal distribution
-and uses the same rule for each dimension.
-
-To integrate $x^2$, put this code in `src/second-moment.cpp`.
-The callback receives a
-column-major matrix with one row per point and one column per variable.
-Write one column of outputs per quantity you want to integrate.
-
-```cpp
-#include <ghqCpp/ghq.h>
-
-class squared final : public ghqCpp::ghq_problem {
-public:
-  std::size_t n_vars() const override { return 1; }
-  std::size_t n_out() const override { return 1; }
-
-  void eval(const double *points, std::size_t n_points, double *out,
-            ghqCpp::simple_mem_stack<double> &) const override {
-    for (std::size_t i = 0; i < n_points; ++i)
-      out[i] = points[i] * points[i];
-  }
-};
-
-// [[Rcpp::export]]
-double second_moment() {
-  const double node = 1 / std::sqrt(2.0);
-  const double weight = std::sqrt(arma::datum::pi) / 2;
-  const double nodes[] = {-node, node};
-  const double weights[] = {weight, weight};
-  const ghqCpp::ghq_data rule{nodes, weights, 2};
-  ghqCpp::simple_mem_stack<double> workspace;
-
-  return ghqCpp::ghq(rule, squared{}, workspace)[0];
-}
-```
-
 Add these lines to `NAMESPACE`. Replace `yourPackage` with the package
 name in `DESCRIPTION`.
 
 ```r
 useDynLib(yourPackage, .registration = TRUE)
 importFrom(Rcpp, sourceCpp)
-export(second_moment)
 ```
-
-Generate the bindings for your package with `Rcpp::compileAttributes()`.
-The function `second_moment()` returns 1, the second moment of a standard
-normal distribution.
-
-Use `rescale_problem` for a centered normal distribution with a covariance
-matrix. Use `rescale_shift_problem` to also supply a mean vector. To use
-`adaptive_problem`, implement the log integrand, its gradient, and its
-Hessian for the output that determines the adaptation.
 
 ## Use the Armadillo interface
 
@@ -178,12 +130,62 @@ bool check_gaussian_derivatives() {
 }
 ```
 
-Run `Rcpp::compileAttributes()` again to generate both bindings. Add
+Run `Rcpp::compileAttributes()` to generate both bindings. Add
 `export(gaussian_integral)` and `export(check_gaussian_derivatives)` to
 `NAMESPACE` to call the functions from R.
 
 The derivative check returns `true`. If a check fails, inspect `result.failures`
 for the point and component indices, derivative order, and both values.
+
+## Use the pointer interface
+
+Give `ghq_data` the nodes and weights for the weight function
+$\exp(-x^2)$. Keep the arrays alive while you use the rule.
+The `ghq()` function scales the rule for a standard normal distribution
+and uses the same rule for each dimension.
+
+To integrate $x^2$, put this code in `src/second-moment.cpp`.
+The callback receives a
+column-major matrix with one row per point and one column per variable.
+Write one column of outputs per quantity you want to integrate.
+
+```cpp
+#include <ghqCpp/ghq.h>
+
+class squared final : public ghqCpp::ghq_problem {
+public:
+  std::size_t n_vars() const override { return 1; }
+  std::size_t n_out() const override { return 1; }
+
+  void eval(const double *points, std::size_t n_points, double *out,
+            ghqCpp::simple_mem_stack<double> &) const override {
+    for (std::size_t i = 0; i < n_points; ++i)
+      out[i] = points[i] * points[i];
+  }
+};
+
+// [[Rcpp::export]]
+double second_moment() {
+  const double node = 1 / std::sqrt(2.0);
+  const double weight = std::sqrt(arma::datum::pi) / 2;
+  const double nodes[] = {-node, node};
+  const double weights[] = {weight, weight};
+  const ghqCpp::ghq_data rule{nodes, weights, 2};
+  ghqCpp::simple_mem_stack<double> workspace;
+
+  return ghqCpp::ghq(rule, squared{}, workspace)[0];
+}
+```
+
+Add `export(second_moment)` to `NAMESPACE` and run
+`Rcpp::compileAttributes()` to generate the binding.
+The function `second_moment()` returns 1, the second moment of a standard
+normal distribution.
+
+Use `rescale_problem` for a centered normal distribution with a covariance
+matrix. Use `rescale_shift_problem` to also supply a mean vector. To use
+`adaptive_problem`, implement the log integrand, its gradient, and its
+Hessian for the output that determines the adaptation.
 
 ## Try a built-in integrand from R
 
