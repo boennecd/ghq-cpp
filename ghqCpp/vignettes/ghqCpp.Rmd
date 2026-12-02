@@ -7,6 +7,13 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
+```{r readme-figures, include = FALSE, purl = FALSE}
+if (knitr::pandoc_to(fmt = "gfm")) {
+  knitr::opts_knit$set(base.dir = normalizePath(path = "..", mustWork = TRUE))
+  knitr::opts_chunk$set(fig.path = "man/figures/README-")
+}
+```
+
 ```{asis, echo = knitr::pandoc_to(fmt = "gfm")}
 <!-- Generated from vignettes/ghqCpp.Rmd. Run Rscript tools/render-readme.R. -->
 
@@ -23,6 +30,7 @@ Install the development version from GitHub with `remotes`.
 
 ```{r, eval = FALSE, purl = FALSE}
 remotes::install_github(repo = "boennecd/ghq-cpp", subdir = "ghqCpp")
+install.packages(pkgs = c("fastGHQuad", "microbenchmark"))
 ```
 
 ## Use the Armadillo interface
@@ -32,12 +40,16 @@ matrices. Each row of `points` contains one point. The callbacks receive
 const views of the input buffers. Treat the views and their aliases as
 read-only. Use them only during the call. Return owning results by value.
 
-This example approximates the expectation of $\exp(-x^2)$ under a standard
-normal distribution. Its exact value is $1 / \sqrt{3}$. The vignette compiles
-the code with `Rcpp::sourceCpp()`. To try it locally, save it as `gaussian.cpp`
-and use a C++17 compiler and the R package build tools for your platform.
+Consider a cluster of four Poisson counts with three random effects. Given
+$u \sim N(0, \Sigma)$, the counts are independent with means
+$\exp(\eta_i + z_i^\top u)$. The marginal likelihood is the integral of the
+product of the four conditional probabilities over $u$.
 
-```{Rcpp gaussian-example, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE}
+The vignette compiles the code with `Rcpp::sourceCpp()`. To try it locally,
+save it as `poisson.cpp` and use a C++17 compiler and the R package build tools
+for your platform.
+
+```{Rcpp poisson-example, purl = FALSE}
 // Request Fortran character lengths on older R versions.
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T
@@ -45,46 +57,66 @@ and use a C++17 compiler and the R package build tools for your platform.
 
 #include <ghqCpp/ghq-armadillo.h>
 #include <ghqCpp/derivative-check.h>
-#include <chrono>
-#include <cmath>
 
 // [[Rcpp::depends(ghqCpp, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
 
-class gaussian final : public ghqCpp::arma_problem {
+class poisson_cluster final : public ghqCpp::arma_problem {
+  const arma::vec y, eta;
+  const arma::mat Z;
+  const double log_factorial;
+
 public:
-  std::size_t n_vars() const override { return 1; }
+  poisson_cluster(const arma::vec &y, const arma::vec &eta, const arma::mat &Z)
+    : y(y), eta(eta), Z(Z), log_factorial(arma::accu(arma::lgamma(y + 1))) {
+    if (y.is_empty() || eta.n_elem != y.n_elem || Z.n_rows != y.n_elem)
+      throw std::invalid_argument("Supply one offset and design row per count");
+  }
+
+  std::size_t n_vars() const override { return Z.n_cols; }
   std::size_t n_out() const override { return 1; }
 
 protected:
   arma::mat eval(const arma::mat &points,
                  ghqCpp::simple_mem_stack<double> &) const override {
-    return arma::exp(-arma::square(points));
+    arma::mat predictor = points * Z.t();
+    predictor.each_row() += eta.t();
+    return arma::exp(predictor * y - arma::sum(arma::exp(predictor), 1)
+                     - log_factorial);
   }
 
-  double log_integrand(const arma::vec &point,
+  double log_integrand(const arma::vec &u,
                        ghqCpp::simple_mem_stack<double> &) const override {
-    return -point[0] * point[0];
+    const arma::vec predictor = eta + Z * u;
+    return arma::dot(y, predictor) - arma::accu(arma::exp(predictor))
+      - log_factorial;
   }
 
   ghqCpp::log_integrand_gradient log_integrand_grad(
-      const arma::vec &point,
-      ghqCpp::simple_mem_stack<double> &workspace) const override {
-    return {log_integrand(point, workspace), -2 * point};
+      const arma::vec &u, ghqCpp::simple_mem_stack<double> &) const override {
+    const arma::vec predictor = eta + Z * u;
+    const arma::vec mean = arma::exp(predictor);
+    return {arma::dot(y, predictor) - arma::accu(mean) - log_factorial,
+            Z.t() * (y - mean)};
   }
 
   arma::mat log_integrand_hess(
-      const arma::vec &,
-      ghqCpp::simple_mem_stack<double> &) const override {
-    return -2 * arma::eye(1, 1);
+      const arma::vec &u, ghqCpp::simple_mem_stack<double> &) const override {
+    const arma::vec mean = arma::exp(eta + Z * u);
+    arma::mat weighted_Z = Z;
+    weighted_Z.each_col() %= mean;
+    return -Z.t() * weighted_Z;
   }
 };
 
 // [[Rcpp::export(rng = false)]]
-double gaussian_integral(const arma::vec &nodes, const arma::vec &weights,
-                         bool adaptive) {
+double poisson_integral(const arma::vec &y, const arma::vec &eta,
+                        const arma::mat &Z, const arma::mat &Sigma,
+                        const arma::vec &nodes, const arma::vec &weights,
+                        bool adaptive) {
   ghqCpp::simple_mem_stack<double> workspace;
-  const gaussian problem;
+  const poisson_cluster cluster(y, eta, Z);
+  const ghqCpp::rescale_problem<> problem(Sigma, cluster);
   if (adaptive) {
     const ghqCpp::adaptive_problem adapted(problem, workspace);
     return ghqCpp::ghq(nodes, weights, adapted, workspace)[0];
@@ -93,29 +125,14 @@ double gaussian_integral(const arma::vec &nodes, const arma::vec &weights,
 }
 
 // [[Rcpp::export(rng = false)]]
-bool check_gaussian_derivatives() {
+bool check_poisson_derivatives(const arma::vec &y, const arma::vec &eta,
+                               const arma::mat &Z, const arma::mat &Sigma) {
   ghqCpp::simple_mem_stack<double> workspace;
+  const poisson_cluster cluster(y, eta, Z);
+  const ghqCpp::rescale_problem<> problem(Sigma, cluster);
   const auto result =
-    ghqCpp::check_adaptive_ghq(gaussian{}, {{0.0}, {0.5}}, workspace);
+    ghqCpp::check_adaptive_ghq(problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
   return result.passed();
-}
-
-// [[Rcpp::export(rng = false)]]
-double time_gaussian_integral(const arma::vec &nodes, const arma::vec &weights,
-                              bool adaptive, int calls) {
-  if (calls < 1)
-    Rcpp::stop("Use at least one call per batch");
-
-  using clock = std::chrono::steady_clock;
-  double total = 0.0;
-  const auto start = clock::now();
-  for (int i = 0; i < calls; ++i)
-    total += gaussian_integral(nodes, weights, adaptive);
-  const auto elapsed =
-    std::chrono::duration<double, std::micro>(clock::now() - start);
-  if (!std::isfinite(total))
-    Rcpp::stop("Quadrature returned a non-finite result");
-  return elapsed.count() / calls;
 }
 ```
 
@@ -124,23 +141,44 @@ For these deterministic functions, `rng = false` skips Rcpp's RNG setup.
 Compile the file from its directory in R.
 
 ```{r eval = FALSE, purl = FALSE}
-Rcpp::sourceCpp(file = "gaussian.cpp")
+Rcpp::sourceCpp(file = "poisson.cpp")
 ```
 
-Pass the same two-node rule to both methods. In the adaptive call,
-`adaptive_problem` uses the derivatives to find the mode and scale the rule.
+Specify the counts, random-effect design, and covariance. Set the fixed
+effects so the marginal means range from 0.9 to 1.1.
 
-```{r two-node-rule, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE}
-nodes <- c(-1, 1) / sqrt(x = 2)
-weights <- rep(x = sqrt(x = pi) / 2, times = 2L)
-c(
-  fixed = gaussian_integral(nodes = nodes, weights = weights, adaptive = FALSE),
-  adaptive = gaussian_integral(nodes = nodes, weights = weights, adaptive = TRUE)
+```{r cluster-data, purl = FALSE}
+y <- c(0, 2, 1, 1)
+Z <- cbind(intercept = 1, time = c(-1, -0.4, 0.35, 1), group = c(0, 1, 0, 1))
+Sigma <- matrix(data = c(0.7, 0.16, -0.1,
+                         0.16, 0.6, 0.09,
+                         -0.1, 0.09, 0.45), nrow = 3)
+eta <- log(x = c(0.9, 1, 1.1, 1)) - rowSums(x = (Z %*% Sigma) * Z) / 2
+```
+
+`rescale_problem` applies the covariance. `adaptive_problem` uses the
+derivatives to find the mode and scale the rule around it.
+
+Use the same eight-node rule for both methods. `fastGHQuad::gaussHermiteData()`
+supplies nodes and weights for the weight function $\exp(-x^2)$.
+The kernel scales them for a standard normal distribution. There are eight
+nodes in each dimension, so this three-dimensional rule has $8^3$ points.
+
+```{r eight-node-rule, purl = FALSE}
+cluster_likelihood <- function(rule, adaptive) {
+  poisson_integral(y = y, eta = eta, Z = Z, Sigma = Sigma,
+                   nodes = rule$x, weights = rule$w, adaptive = adaptive)
+}
+
+rule8 <- fastGHQuad::gaussHermiteData(n = 8L)
+data.frame(
+  method = c("Fixed", "Adaptive"),
+  likelihood = c(
+    cluster_likelihood(rule = rule8, adaptive = FALSE),
+    cluster_likelihood(rule = rule8, adaptive = TRUE)
+  )
 )
 ```
-
-The fixed rule returns $\exp(-1)$. The adaptive rule reaches the exact value
-to within rounding error because the transformed integrand is constant.
 
 To evaluate the integrand at specific points, use
 `ghqCpp::eval(problem, points, workspace)`. The checked functions raise
@@ -150,13 +188,12 @@ interface when you need to avoid the wrapper's allocations and copies.
 
 ## Check the adaptive derivatives
 
-The C++ function `check_gaussian_derivatives()` passes the same Gaussian
-problem to `check_adaptive_ghq()`. The checker uses finite differences to
-compare the values and derivatives of the adaptive objective. Choose points
-where the selected integrand output is positive and finite.
+Compare the analytic derivatives against finite differences at two points
+in the standardized random-effect coordinates. At each point, the selected
+integrand output must be positive and finite.
 
-```{r derivative-check, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE}
-check_gaussian_derivatives()
+```{r derivative-check, purl = FALSE}
+check_poisson_derivatives(y = y, eta = eta, Z = Z, Sigma = Sigma)
 ```
 
 The call returns `TRUE` in R. If it returns `FALSE`, inspect
@@ -165,48 +202,51 @@ component indices, derivative order, and both values.
 
 ## Compare runtime and error
 
-Compare both methods with 1 to 64 nodes. Build each rule from the Hermite
-Jacobi matrix for the weight function $\exp(-x^2)$.
+Use the adaptive rule with 64 nodes per dimension as the reference. Check
+it against a fixed rule with 80 nodes per dimension before comparing errors
+for smaller rules.
 
-```{r node-rules, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE}
-hermite_rule <- function(n) {
-  jacobi <- matrix(data = 0, nrow = n, ncol = n)
-  i <- seq_len(length.out = n - 1L)
-  jacobi[cbind(i, i + 1L)] <- jacobi[cbind(i + 1L, i)] <- sqrt(x = i / 2)
-  eig <- eigen(x = jacobi, symmetric = TRUE)
-  list(nodes = eig$values, weights = sqrt(x = pi) * eig$vectors[1L, ]^2)
-}
+```{r reference, purl = FALSE}
+reference <- cluster_likelihood(
+  rule = fastGHQuad::gaussHermiteData(n = 64L), adaptive = TRUE
+)
+reference_check <- cluster_likelihood(
+  rule = fastGHQuad::gaussHermiteData(n = 80L), adaptive = FALSE
+)
+stopifnot(abs(x = reference - reference_check) < 1e-12)
 ```
 
-The C++ timer measures batches of calls and includes the setup in
-`gaussian_integral()`. Rule construction, compilation, and conversion of
-the R arguments happen before timing. The plot reports the median time per
-call and the absolute difference from $1 / \sqrt{3}$.
+`microbenchmark` reports elapsed time per call. The plot uses the median
+of ten runs for each method and node count. Timing includes the R call,
+covariance setup, and mode finding for the adaptive method. The rules
+are ready before timing starts.
 
-```{r measure-rules, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE}
-measure_rule <- function(rule, adaptive) {
-  estimate <- gaussian_integral(
-    nodes = rule$nodes, weights = rule$weights, adaptive = adaptive
+```{r measure-rules, purl = FALSE}
+measure_rule <- function(n) {
+  rule <- fastGHQuad::gaussHermiteData(n = n)
+  timing <- microbenchmark::microbenchmark(
+    fixed = cluster_likelihood(rule = rule, adaptive = FALSE),
+    adaptive = cluster_likelihood(rule = rule, adaptive = TRUE),
+    times = 10L
   )
-  time_us <- replicate(n = 3L, expr = time_gaussian_integral(
-    nodes = rule$nodes, weights = rule$weights, adaptive = adaptive, calls = 500L
-  ))
-  c(time_us = median(x = time_us), error = abs(x = estimate - 1 / sqrt(x = 3)))
+  medians <- tapply(X = timing$time, INDEX = timing$expr, FUN = median) / 1e3
+  c(
+    fixed_us = medians[["fixed"]],
+    adaptive_us = medians[["adaptive"]],
+    fixed_error = abs(x = cluster_likelihood(rule = rule, adaptive = FALSE) - reference),
+    adaptive_error = abs(x = cluster_likelihood(rule = rule, adaptive = TRUE) - reference)
+  )
 }
 
-node_counts <- c(1L, 2L, 4L, 8L, 16L, 32L, 64L)
-rules <- lapply(X = node_counts, FUN = hermite_rule)
-fixed <- vapply(X = rules, FUN = measure_rule, FUN.VALUE = numeric(length = 2L),
-                adaptive = FALSE)
-adaptive <- vapply(X = rules, FUN = measure_rule, FUN.VALUE = numeric(length = 2L),
-                   adaptive = TRUE)
+node_counts <- c(2L, 4L, 8L, 16L, 32L)
+results <- vapply(X = node_counts, FUN = measure_rule, FUN.VALUE = numeric(length = 4L))
 ```
 
-The error plot uses machine epsilon as its lower limit. The fixed-rule error
-falls as the number of nodes increases. For this integrand, the adaptive
-rule reaches rounding-level error with one node.
+Both methods need to refine the rule for this cluster. The error plot shows
+the absolute difference from the reference, with machine epsilon as the
+lower limit.
 
-```{r speed-and-error, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE, fig.width = 7, fig.height = 3.5, fig.alt = "Runtime and absolute error by node count for fixed and adaptive quadrature"}
+```{r speed-and-error, echo = FALSE, purl = FALSE, fig.width = 7, fig.height = 3.5, fig.alt = "Runtime and absolute likelihood error by nodes per dimension for fixed and adaptive quadrature"}
 old_par <- par(mfrow = c(1, 2), mar = c(4, 4.7, 1, 1), las = 1)
 colors <- c("#1F5A8A", "#AF5021")
 symbols <- c(16, 17)
@@ -214,16 +254,16 @@ draw_comparison <- function(fixed, adaptive, ylab, log) {
   matplot(
     x = node_counts, y = cbind(fixed, adaptive), type = "b", log = log,
     col = colors, pch = symbols, lty = 1:2, xaxt = "n",
-    xlab = "Number of nodes", ylab = ylab
+    xlab = "Nodes per dimension", ylab = ylab
   )
   axis(side = 1, at = node_counts)
 }
-draw_comparison(fixed = fixed["time_us", ], adaptive = adaptive["time_us", ],
-                ylab = "Runtime per call (microseconds)", log = "x")
-draw_comparison(fixed = pmax(fixed["error", ], .Machine$double.eps),
-                adaptive = pmax(adaptive["error", ], .Machine$double.eps),
+draw_comparison(fixed = results["fixed_us", ], adaptive = results["adaptive_us", ],
+                ylab = "Runtime per call (microseconds)", log = "xy")
+draw_comparison(fixed = pmax(results["fixed_error", ], .Machine$double.eps),
+                adaptive = pmax(results["adaptive_error", ], .Machine$double.eps),
                 ylab = "Absolute error", log = "xy")
-legend(x = "left", legend = c("Fixed", "Adaptive"), col = colors,
+legend(x = "bottomleft", legend = c("Fixed", "Adaptive"), col = colors,
        pch = symbols, lty = 1:2, bty = "n")
 par(old_par)
 ```
@@ -235,9 +275,8 @@ $\exp(-x^2)$. Keep the arrays alive while you use the rule.
 The `ghq()` function scales the rule for a standard normal distribution
 and uses the same rule for each dimension.
 
-To integrate $x^2$, put this code in `second-moment.cpp`.
-The callback receives a
-column-major matrix with one row per point and one column per variable.
+To integrate $x_1^2 + x_2^2 + x_3^2$, put this code in `second-moment.cpp`.
+The callback receives a column-major matrix with one row per point and one column per variable.
 Write one column of outputs per quantity you want to integrate.
 
 ```cpp
@@ -248,23 +287,26 @@ Write one column of outputs per quantity you want to integrate.
 
 class squared final : public ghqCpp::ghq_problem {
 public:
-  std::size_t n_vars() const override { return 1; }
+  std::size_t n_vars() const override { return 3; }
   std::size_t n_out() const override { return 1; }
 
   void eval(const double *points, std::size_t n_points, double *out,
             ghqCpp::simple_mem_stack<double> &) const override {
-    for (std::size_t i = 0; i < n_points; ++i)
-      out[i] = points[i] * points[i];
+    for (std::size_t i = 0; i < n_points; ++i) {
+      out[i] = 0.0;
+      for (std::size_t j = 0; j < n_vars(); ++j) {
+        const double x = points[i + j * n_points];
+        out[i] += x * x;
+      }
+    }
   }
 };
 
 // [[Rcpp::export(rng = false)]]
-double second_moment() {
-  const double node = 1 / std::sqrt(2.0);
-  const double weight = std::sqrt(arma::datum::pi) / 2;
-  const double nodes[] = {-node, node};
-  const double weights[] = {weight, weight};
-  const ghqCpp::ghq_data rule{nodes, weights, 2};
+double second_moment(const arma::vec &nodes, const arma::vec &weights) {
+  if (nodes.is_empty() || nodes.n_elem != weights.n_elem)
+    throw std::invalid_argument("Supply one weight per node");
+  const ghqCpp::ghq_data rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
   ghqCpp::simple_mem_stack<double> workspace;
 
   return ghqCpp::ghq(rule, squared{}, workspace)[0];
@@ -275,11 +317,11 @@ Compile the file, then call the exported function.
 
 ```{r eval = FALSE, purl = FALSE}
 Rcpp::sourceCpp(file = "second-moment.cpp")
-second_moment()
+second_moment(nodes = rule8$x, weights = rule8$w)
 ```
 
-The function `second_moment()` returns 1, the second moment of a standard
-normal distribution.
+The function `second_moment()` returns 3, the expected squared norm of a
+three-dimensional standard normal vector.
 
 Use `rescale_problem` for a centered normal distribution with a covariance
 matrix. Use `rescale_shift_problem` to also supply a mean vector. To use
@@ -288,17 +330,18 @@ Hessian for the output that determines the adaptation.
 
 ## Try a built-in integrand from R
 
-This example uses the two-point rule to integrate the survival term with
-a zero random-effects coefficient. The result is $\exp(-1)$.
+Reuse the eight-node rule and the three-dimensional covariance to integrate
+a survival term with zero random-effect coefficients. The result is
+$\exp(-1)$.
 
-```{r}
+```{r survival, purl = FALSE}
 ghqCpp::expected_survival_term(
   eta = 0,
   ws = 1,
-  M = matrix(data = 0),
-  Sigma = matrix(data = 1),
-  nodes = c(-1, 1) / sqrt(x = 2),
-  weights = rep(x = sqrt(x = pi) / 2, times = 2L),
+  M = matrix(data = 0, nrow = 1L, ncol = 3L),
+  Sigma = Sigma,
+  nodes = rule8$x,
+  weights = rule8$w,
   use_adaptive = FALSE
 )
 ```
@@ -339,9 +382,8 @@ R and C++ bindings. To make the examples available to users of your
 package, add the exports for the functions you included.
 
 ```r
-export(gaussian_integral)
-export(check_gaussian_derivatives)
-export(time_gaussian_integral)
+export(poisson_integral)
+export(check_poisson_derivatives)
 export(second_moment)
 ```
 

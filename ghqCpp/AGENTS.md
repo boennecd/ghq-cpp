@@ -11,6 +11,8 @@
   Monte Carlo standard error. Check that the quadrature error is small.
 - Edit `vignettes/ghqCpp.Rmd` to change the README. From the package root,
   run `Rscript tools/render-readme.R` to regenerate the README.
+- List vignette `Rcpp::sourceCpp()` dependencies in `Suggests` if they
+  appear only in `LinkingTo`. The vignette rebuild needs them at run time.
 
 ## C++ and R boundary
 
