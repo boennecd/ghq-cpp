@@ -148,7 +148,8 @@ double gaussian_integral() {
 The two-point rule returns $\exp(-1)$. To evaluate the integrand at
 specific points, use `ghqCpp::eval(problem, points, workspace)`. The
 checked functions raise `std::invalid_argument` for incompatible
-dimensions. Use the pointer interface when you need to avoid the
+dimensions. The checked `ghq()` overload accepts up to 512 variables to
+limit recursion. Use the pointer interface when you need to avoid the
 wrapper’s allocations and copies.
 
 ## Check the adaptive derivatives

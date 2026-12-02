@@ -8,6 +8,7 @@ namespace {
 class gaussian_problem final : public arma_problem {
 public:
   mutable bool borrowed_points = false;
+  mutable size_t last_batch_size = 0;
   double const *expected_points = nullptr;
   mutable bool borrowed_point = false;
   double const *expected_point = nullptr;
@@ -25,6 +26,7 @@ protected:
   arma::mat eval(arma::mat const &points,
                  simple_mem_stack<double> &) const override {
     borrowed_points = points.memptr() == expected_points;
+    last_batch_size = points.n_rows;
     if(wrong_shape)
       return arma::mat(1, points.n_rows);
     arma::mat values = arma::exp(-arma::sum(arma::square(points), 1));
@@ -129,6 +131,19 @@ context("Armadillo quadrature interface") {
     expect_true(std::abs(ghq(nodes, weights, adaptive, mem)(0) - 4. / 3.) < 1e-12);
   }
 
+  test_that("quadrature preserves the pointer kernel batch boundary") {
+    gaussian_problem problem;
+    simple_mem_stack<double> mem;
+    double const node = 1 / std::sqrt(2.);
+    double const weight = std::sqrt(arma::datum::pi) / 2;
+    arma::vec const nodes{-node, node}, weights{weight, weight};
+    double const expected = 1 + std::exp(-2.);
+    expect_true(std::abs(ghq(nodes, weights, problem, mem, 4)(0) - expected) < 1e-12);
+    expect_true(problem.last_batch_size == 2);
+    expect_true(std::abs(ghq(nodes, weights, problem, mem, 5)(0) - expected) < 1e-12);
+    expect_true(problem.last_batch_size == 4);
+  }
+
   test_that("the checked interface rejects incompatible shapes") {
     gaussian_problem problem;
     simple_mem_stack<double> mem;
@@ -164,6 +179,12 @@ context("Armadillo quadrature interface") {
 }
 
 context("Armadillo dimension limits") {
+  test_that("quadrature checks batch shapes before allocating") {
+    if constexpr(sizeof(arma::uword) == 4 && sizeof(size_t) > 4)
+      CATCH_REQUIRE_THROWS_AS(
+        detail::check_ghq_workspace(2, 17, 32768, 131073), std::invalid_argument);
+  }
+
   test_that("the checked interface rejects dimensions before allocation") {
     gaussian_problem problem;
     simple_mem_stack<double> mem;
@@ -178,10 +199,18 @@ context("Armadillo dimension limits") {
     CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{0.}, arma::vec{1.}, problem, mem, 1),
                             std::invalid_argument);
 
+    // A one-node rule can exhaust the call stack even if its buffers fit.
+    problem.variable_count = 1000000;
+    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{0.}, arma::vec{1.}, problem, mem, 1),
+                            std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{0.}, arma::vec{1.}, problem, mem, 2),
+                            std::invalid_argument);
+
     // Both dimensions fit in BLAS integers, but the batch does not fit
     // in the workspace.
     constexpr auto big_size = std::numeric_limits<std::int32_t>::max();
-    problem.variable_count = big_size;
+    problem.variable_count = 512;
+    problem.output_count = big_size;
     CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{-1., 1.}, arma::vec{1., 1.},
                                 problem, mem, big_size),
                             std::invalid_argument);

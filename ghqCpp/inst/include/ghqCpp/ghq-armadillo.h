@@ -42,6 +42,12 @@ inline void check_eval_result(arma::mat const &result, size_t const n_points,
 inline void check_ghq_workspace(std::uintmax_t const n_nodes,
                                 size_t const n_vars, size_t const n_out,
                                 size_t const target_size) {
+  // Both parts of the pointer kernel recurse by variable. Bound the depth
+  // even when a rule with one node needs very little scratch space.
+  constexpr size_t max_variables = 512;
+  if(n_vars > max_variables)
+    throw std::invalid_argument("Checked quadrature supports at most 512 variables");
+
   // Match the pointer kernel's batch size. The inputs fit in 32-bit BLAS
   // integers, so the products below fit in uintmax_t.
   std::uintmax_t n_points = n_nodes;
@@ -56,6 +62,8 @@ inline void check_ghq_workspace(std::uintmax_t const n_nodes,
   if(n_points * n_nodes > std::numeric_limits<size_t>::max() ||
      scratch > std::vector<double>().max_size())
     throw std::invalid_argument("The quadrature workspace size exceeds supported limits");
+  check_arma_shape(n_points, n_vars);
+  check_arma_shape(n_points, n_out);
 }
 
 inline void check_point(ghq_problem const &problem, arma::vec const &point) {
@@ -114,6 +122,7 @@ inline arma::vec post_process(ghq_problem const &problem,
 }
 
 /// Integrate with a nonempty rule that has one weight per node.
+/// The problem can have up to 512 variables.
 inline arma::vec ghq(arma::vec const &nodes, arma::vec const &weights,
                      ghq_problem const &problem, simple_mem_stack<double> &mem,
                      size_t const target_size = 128) {
@@ -182,11 +191,13 @@ private:
   void eval(double const *points, size_t const n_points, double *outs,
             simple_mem_stack<double> &mem) const final {
     auto const n_columns = n_vars();
+    auto const n_outputs = n_out();
     detail::check_arma_shape(n_points, n_columns);
+    detail::check_arma_shape(n_points, n_outputs);
     arma::mat const view(const_cast<double *>(points), n_points, n_columns,
                          false, true);
     arma::mat const result = eval(view, mem);
-    detail::check_eval_result(result, n_points, n_out());
+    detail::check_eval_result(result, n_points, n_outputs);
     if(!result.is_empty())
       std::copy(result.begin(), result.end(), outs);
   }
