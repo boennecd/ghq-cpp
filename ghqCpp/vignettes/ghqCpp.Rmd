@@ -32,13 +32,21 @@ matrices. Each row of `points` contains one point. The callbacks receive
 const views of the input buffers. Treat the views and their aliases as
 read-only. Use them only during the call. Return owning results by value.
 
-This example uses a two-point rule to approximate the expectation of
-$\exp(-x^2)$ under a standard normal distribution. Save the code as
-`gaussian.cpp`. Use a C++17 compiler and the R package build tools for
-your platform.
+This example approximates the expectation of $\exp(-x^2)$ under a standard
+normal distribution. Its exact value is $1 / \sqrt{3}$. The vignette compiles
+the code with `Rcpp::sourceCpp()`. To try it locally, save it as `gaussian.cpp`
+and use a C++17 compiler and the R package build tools for your platform.
 
-```cpp
+```{Rcpp gaussian-example, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE}
+// Request Fortran character lengths on older R versions.
+#ifndef USE_FC_LEN_T
+#define USE_FC_LEN_T
+#endif
+
 #include <ghqCpp/ghq-armadillo.h>
+#include <ghqCpp/derivative-check.h>
+#include <chrono>
+#include <cmath>
 
 // [[Rcpp::depends(ghqCpp, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
@@ -73,40 +81,16 @@ protected:
 };
 
 // [[Rcpp::export(rng = false)]]
-double gaussian_integral() {
-  const double node = 1 / std::sqrt(2.0);
-  const double weight = std::sqrt(arma::datum::pi) / 2;
-  const arma::vec nodes{-node, node}, weights{weight, weight};
+double gaussian_integral(const arma::vec &nodes, const arma::vec &weights,
+                         bool adaptive) {
   ghqCpp::simple_mem_stack<double> workspace;
-  return ghqCpp::ghq(nodes, weights, gaussian{}, workspace)[0];
+  const gaussian problem;
+  if (adaptive) {
+    const ghqCpp::adaptive_problem adapted(problem, workspace);
+    return ghqCpp::ghq(nodes, weights, adapted, workspace)[0];
+  }
+  return ghqCpp::ghq(nodes, weights, problem, workspace)[0];
 }
-```
-
-For these deterministic functions, `rng = false` skips Rcpp's RNG setup.
-
-Compile the file from its directory in R. Then call the exported function.
-
-```{r eval = FALSE, purl = FALSE}
-Rcpp::sourceCpp(file = "gaussian.cpp")
-gaussian_integral()
-```
-
-The two-point rule returns $\exp(-1)$. To evaluate the integrand at specific
-points, use `ghqCpp::eval(problem, points, workspace)`. The checked
-functions raise `std::invalid_argument` for incompatible dimensions. The
-checked `ghq()` overload accepts up to 512 variables to limit recursion.
-Use the pointer interface when you need to avoid the wrapper's allocations
-and copies.
-
-## Check the adaptive derivatives
-
-Pass the same `gaussian` problem directly to `check_adaptive_ghq()`.
-The checker uses finite differences to compare the values and derivatives
-of the adaptive objective. Choose points where the selected integrand
-output is positive and finite. Add this code to `gaussian.cpp`.
-
-```cpp
-#include <ghqCpp/derivative-check.h>
 
 // [[Rcpp::export(rng = false)]]
 bool check_gaussian_derivatives() {
@@ -115,18 +99,134 @@ bool check_gaussian_derivatives() {
     ghqCpp::check_adaptive_ghq(gaussian{}, {{0.0}, {0.5}}, workspace);
   return result.passed();
 }
+
+// [[Rcpp::export(rng = false)]]
+double time_gaussian_integral(const arma::vec &nodes, const arma::vec &weights,
+                              bool adaptive, int calls) {
+  if (calls < 1)
+    Rcpp::stop("Use at least one call per batch");
+
+  using clock = std::chrono::steady_clock;
+  double total = 0.0;
+  const auto start = clock::now();
+  for (int i = 0; i < calls; ++i)
+    total += gaussian_integral(nodes, weights, adaptive);
+  const auto elapsed =
+    std::chrono::duration<double, std::micro>(clock::now() - start);
+  if (!std::isfinite(total))
+    Rcpp::stop("Quadrature returned a non-finite result");
+  return elapsed.count() / calls;
+}
 ```
 
-Compile the updated file again to make the new function available.
+For these deterministic functions, `rng = false` skips Rcpp's RNG setup.
+
+Compile the file from its directory in R.
 
 ```{r eval = FALSE, purl = FALSE}
 Rcpp::sourceCpp(file = "gaussian.cpp")
+```
+
+Pass the same two-node rule to both methods. In the adaptive call,
+`adaptive_problem` uses the derivatives to find the mode and scale the rule.
+
+```{r two-node-rule, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE}
+nodes <- c(-1, 1) / sqrt(x = 2)
+weights <- rep(x = sqrt(x = pi) / 2, times = 2L)
+c(
+  fixed = gaussian_integral(nodes = nodes, weights = weights, adaptive = FALSE),
+  adaptive = gaussian_integral(nodes = nodes, weights = weights, adaptive = TRUE)
+)
+```
+
+The fixed rule returns $\exp(-1)$. The adaptive rule reaches the exact value
+to within rounding error because the transformed integrand is constant.
+
+To evaluate the integrand at specific points, use
+`ghqCpp::eval(problem, points, workspace)`. The checked functions raise
+`std::invalid_argument` for incompatible dimensions. The checked `ghq()`
+overload accepts up to 512 variables to limit recursion. Use the pointer
+interface when you need to avoid the wrapper's allocations and copies.
+
+## Check the adaptive derivatives
+
+The C++ function `check_gaussian_derivatives()` passes the same Gaussian
+problem to `check_adaptive_ghq()`. The checker uses finite differences to
+compare the values and derivatives of the adaptive objective. Choose points
+where the selected integrand output is positive and finite.
+
+```{r derivative-check, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE}
 check_gaussian_derivatives()
 ```
 
 The call returns `TRUE` in R. If it returns `FALSE`, inspect
 `result.failures` in the C++ function. Each failure records the point and
 component indices, derivative order, and both values.
+
+## Compare runtime and error
+
+Compare both methods with 1 to 64 nodes. Build each rule from the Hermite
+Jacobi matrix for the weight function $\exp(-x^2)$.
+
+```{r node-rules, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE}
+hermite_rule <- function(n) {
+  jacobi <- matrix(data = 0, nrow = n, ncol = n)
+  i <- seq_len(length.out = n - 1L)
+  jacobi[cbind(i, i + 1L)] <- jacobi[cbind(i + 1L, i)] <- sqrt(x = i / 2)
+  eig <- eigen(x = jacobi, symmetric = TRUE)
+  list(nodes = eig$values, weights = sqrt(x = pi) * eig$vectors[1L, ]^2)
+}
+```
+
+The C++ timer measures batches of calls and includes the setup in
+`gaussian_integral()`. Rule construction, compilation, and conversion of
+the R arguments happen before timing. The plot reports the median time per
+call and the absolute difference from $1 / \sqrt{3}$.
+
+```{r measure-rules, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE}
+measure_rule <- function(rule, adaptive) {
+  estimate <- gaussian_integral(
+    nodes = rule$nodes, weights = rule$weights, adaptive = adaptive
+  )
+  time_us <- replicate(n = 3L, expr = time_gaussian_integral(
+    nodes = rule$nodes, weights = rule$weights, adaptive = adaptive, calls = 500L
+  ))
+  c(time_us = median(x = time_us), error = abs(x = estimate - 1 / sqrt(x = 3)))
+}
+
+node_counts <- c(1L, 2L, 4L, 8L, 16L, 32L, 64L)
+rules <- lapply(X = node_counts, FUN = hermite_rule)
+fixed <- vapply(X = rules, FUN = measure_rule, FUN.VALUE = numeric(length = 2L),
+                adaptive = FALSE)
+adaptive <- vapply(X = rules, FUN = measure_rule, FUN.VALUE = numeric(length = 2L),
+                   adaptive = TRUE)
+```
+
+The error plot uses machine epsilon as its lower limit. The fixed-rule error
+falls as the number of nodes increases. For this integrand, the adaptive
+rule reaches rounding-level error with one node.
+
+```{r speed-and-error, eval = !knitr::pandoc_to(fmt = "gfm"), purl = FALSE, fig.width = 7, fig.height = 3.5, fig.alt = "Runtime and absolute error by node count for fixed and adaptive quadrature"}
+old_par <- par(mfrow = c(1, 2), mar = c(4, 4.7, 1, 1), las = 1)
+colors <- c("#1F5A8A", "#AF5021")
+symbols <- c(16, 17)
+draw_comparison <- function(fixed, adaptive, ylab, log) {
+  matplot(
+    x = node_counts, y = cbind(fixed, adaptive), type = "b", log = log,
+    col = colors, pch = symbols, lty = 1:2, xaxt = "n",
+    xlab = "Number of nodes", ylab = ylab
+  )
+  axis(side = 1, at = node_counts)
+}
+draw_comparison(fixed = fixed["time_us", ], adaptive = adaptive["time_us", ],
+                ylab = "Runtime per call (microseconds)", log = "x")
+draw_comparison(fixed = pmax(fixed["error", ], .Machine$double.eps),
+                adaptive = pmax(adaptive["error", ], .Machine$double.eps),
+                ylab = "Absolute error", log = "xy")
+legend(x = "left", legend = c("Fixed", "Adaptive"), col = colors,
+       pch = symbols, lty = 1:2, bty = "n")
+par(old_par)
+```
 
 ## Use the pointer interface
 
@@ -241,6 +341,7 @@ package, add the exports for the functions you included.
 ```r
 export(gaussian_integral)
 export(check_gaussian_derivatives)
+export(time_gaussian_integral)
 export(second_moment)
 ```
 
