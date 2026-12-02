@@ -268,6 +268,22 @@ $\exp(-x^2)$. Keep the arrays alive while you use the rule.
 The `ghq()` function scales the rule for a standard normal distribution
 and uses the same rule for each dimension.
 
+For repeated sparse integrations, prepare the grid once. Supply a vector
+of `ghq_data` views for orders 1 through $k$. The prepared grid owns its
+points and combined weights. Each problem can use its own adaptive mode
+and curvature. Use the same dimension for all calls.
+
+```cpp
+#include <ghqCpp/prepared-smolyak.h>
+
+// levels is a std::vector<ghqCpp::ghq_data>.
+ghqCpp::prepared_smolyak grid(levels, problem.n_vars());
+auto result = ghqCpp::ghq(grid, problem, workspace);
+```
+
+Preparation merges equal coordinates. When generating odd-order Hermite
+rules, set their center node to exactly zero to share the known origin.
+
 To integrate $x_1^2 + x_2^2 + x_3^2$, put this code in `second-moment.cpp`.
 The callback receives a column-major matrix with one row per point and one column per variable.
 Write one column of outputs per quantity you want to integrate.

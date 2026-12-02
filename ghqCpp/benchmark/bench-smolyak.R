@@ -90,3 +90,17 @@ legend(x = "center", bty = "n", horiz = TRUE,
        col = rep(x = c("#176A89", "#B95D29"), each = 2L),
        lty = c(2, 1), pch = c(1, 17))
 invisible(dev.off())
+
+# Measure preparation separately from repeated adaptive gradient calls.
+prepared <- lapply(X = names(x = cases), FUN = function(name) {
+  case <- cases[[name]]
+  orders <- if (name == "original") c(6L, 10L) else c(3L, 6L, 8L)
+  do.call(what = rbind, args = lapply(X = orders, FUN = function(k) {
+    times <- benchmark_prepared(eta = case$eta, Sigma = case$Sigma, categories = case$categories,
+                                levels = levels[seq_len(length.out = k)], repeats = 101L)
+    summary <- apply(X = times[, 1:3], MARGIN = 2L, FUN = median)
+    data.frame(case = name, level = k, as.list(x = summary), max_diff = max(times[, 4L]))
+  }))
+})
+write.csv(x = do.call(what = rbind, args = prepared), file = file.path(out, "prepared.csv"),
+          row.names = FALSE)

@@ -1,5 +1,7 @@
 # ghqCpp 0.1.0
 
+- Use `prepared_smolyak` to combine repeated nodes and reuse a sparse grid
+  across integrations of the same dimension.
 - Supply Hermite rules of orders 1 through k to `ghq()` to use Gaussian
   Smolyak quadrature. The vignette compares runtime and likelihood error
   for fixed and adaptive tensor and sparse rules.

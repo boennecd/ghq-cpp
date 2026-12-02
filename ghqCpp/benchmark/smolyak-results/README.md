@@ -31,7 +31,41 @@ On the original fixture, adaptive tensor quadrature reached tighter likelihood a
 
 A separate gperftools CPU profile sampled repeated adaptive gradient calls at order or level 10 on the three-effect fixture. The tensor run used 60,000 calls and produced 1,502 samples. The sparse run used 18,000 calls and produced 1,836 samples. The mixed-logit evaluation routine itself accounted for 46.1% and 45.5% of the samples respectively. The exponential function accounted for a further 19.3% and 19.6%.
 
-The tensor rule evaluated 1,000 distinct points. Direct sparse evaluation used 4,081 points of which 3,407 were distinct. Merging would remove 674 evaluations (16.5%) before accounting for its own cost. In five dimensions at level eight, 13,073 of 19,382 evaluations were distinct. The experiments measured direct evaluation only.
+The tensor rule evaluated 1,000 distinct points. Direct sparse evaluation used 4,081 points of which 3,407 were distinct. Merging would remove 674 evaluations (16.5%) before accounting for its own cost. In five dimensions at level eight, 13,073 of 19,382 evaluations were distinct. The preceding runtime–accuracy curves use direct evaluation.
+
+## Reusing a prepared rule
+
+A second benchmark reuses the standardized grid across adaptive gradient calls. It rebuilds the mixed-logit problem, covariance transformation, and adaptive mode on every call. The caller supplies the one-dimensional rules before timing. Each column gives the median of 101 native timings with rotating measurement order. Construction includes destruction of the temporary grid. The last column estimates how many calls recover this cost for each fixture. The [measurements](prepared.csv) include the largest observed discrepancy across the likelihood and all gradient outputs.
+
+| Effects | Level | Build (µs) | Direct (µs) | Prepared (µs) | Time saved per call | Calls to recover build |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 6 | 49.3 | 45.0 | 34.8 | 23% | 5 |
+| 3 | 10 | 805.6 | 396.7 | 309.6 | 22% | 10 |
+| 5 | 3 | 6.0 | 15.9 | 14.4 | 9% | 5 |
+| 5 | 6 | 586.5 | 436.3 | 298.6 | 32% | 5 |
+| 5 | 8 | 4326.2 | 2890.8 | 1891.3 | 35% | 5 |
+
+## Nested-rule experiment
+
+A prototype used tabulated one-dimensional Genz–Keister extensions in the prepared Smolyak evaluator. At each one-dimensional level i it selected the smallest rule with precision at least 2i−1. For the first ten levels, the respective node counts are 1, 3, 3, 7, 9, 9, 9, 9, 17, and 19. Repeated levels are intentional. Shared abscissae are identical across the tables. The pilot checked the one-dimensional Gaussian moments and nesting. The package API on this branch accepts ordinary Hermite rules of orders 1 through k. [Genz and Keister (1996)](https://doi.org/10.1016/0377-0427(95)00232-4) · [Tabulated rules](https://github.com/jonathf/chaospy/blob/ec8cd460bf1440eca4b409d996cfdb104d24ae06/chaospy/quadrature/genz_keister.py)
+
+Both series use an owned, merged grid and recompute the adaptive mode on each call. Every call returns the likelihood and the full gradient. Each point gives the median of 51 native calls after one warm-up. Grid construction ran separately. The [pilot data](nested-pilot.csv) give the distinct-point count, runtime, absolute likelihood and maximum gradient error, and a single observation of preparation time. The ordinary and nested rules share the same finer tensor references as the main study. The curves show error at each tested level, including rises in error on refinement.
+
+![Adaptive mixed-logit runtime versus likelihood and gradient error with prepared ordinary and nested Hermite rules](nested-pilot.png)
+
+## Mixed-logit gradient loop experiment
+
+A separate prototype batched the gradient across consecutive points. It reused the likelihood-only batch layout and computed one likelihood-to-denominator ratio per point and outcome. GCC reported 16-byte vector instructions for the gradient write loops. The test used the direct adaptive GH Smolyak path on both sides, the same compiler flags, and 101 timings per case. The largest observed absolute output difference was zero on these fixtures.
+
+| Effects | Sparse level | Current (µs) | Batched gradient (µs) |
+|---:|---:|---:|---:|
+| 3 | 5 | 28.4 | 23.1 |
+| 3 | 10 | 405.0 | 302.5 |
+| 5 | 3 | 20.0 | 18.0 |
+| 5 | 6 | 470.7 | 360.7 |
+| 5 | 8 | 2925.2 | 2174.4 |
+
+The prototype used contiguous loads and stores through ordinary C++ loops. It also reduced repeated division. These timings measure their combined effect. The gradient benchmark ran separately from the nested-rule experiment.
 
 ## Reproduce
 

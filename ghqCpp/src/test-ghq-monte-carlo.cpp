@@ -1,6 +1,7 @@
 #include <ghqCpp/integrand-expected-survival.h>
 #include <ghqCpp/integrand-mixed-mult-logit-term.h>
 #include <testthat.h>
+#include <ghqCpp/prepared-smolyak.h>
 
 #include <cmath>
 #include <random>
@@ -82,6 +83,8 @@ void check_expectation(ghqCpp::ghq_problem const &problem,
   double const sparse_refined = ghqCpp::ghq(rules, problem, mem)[0];
   rules.resize(16);
   double const sparse = ghqCpp::ghq(rules, problem, mem)[0];
+  ghqCpp::prepared_smolyak const prepared(rules, problem.n_vars(), 17);
+  expect_true(std::abs(ghqCpp::ghq(prepared, problem, mem)[0] - sparse) < 1e-12);
   double const sparse_error = std::abs(sparse - sparse_refined);
   expect_true(sparse_error < 1e-6);
   expect_true(std::abs(sparse - reference.mean) < sparse_error + monte_carlo_error);
@@ -180,6 +183,33 @@ struct moments : ghqCpp::ghq_problem {
 }
 
 context("Gaussian Smolyak rule") {
+  test_that("prepared grids own merged points and can be reused across problems") {
+    auto make_grid = []() {
+      hermite_rule first(1), second(2), third(3);
+      third.nodes[1] = 0.; // The odd Hermite rules share the origin.
+      return ghqCpp::prepared_smolyak({first.data(), second.data(), third.data()}, 2, 4);
+    };
+    auto const grid = make_grid();
+    expect_true(grid.n_points() == 13);
+    ghqCpp::simple_mem_stack<double> mem;
+    for(unsigned degree : {2u, 5u}) {
+      moments problem(2, degree);
+      std::vector<double> out(problem.n_out());
+      ghqCpp::ghq(out.data(), grid, problem, mem);
+      for(size_t i = 0; i < out.size(); ++i) {
+        double expected = 1.;
+        for(auto power : problem.powers[i]) {
+          if(power % 2) expected = 0.;
+          if(power == 4) expected *= 3.;
+        }
+        expect_true(std::abs(out[i] - expected) < 1e-12);
+      }
+      expect_true(problem.post_calls == 1);
+    }
+    moments wrong_dimension(3, 1);
+    CATCH_REQUIRE_THROWS_AS(ghqCpp::ghq(grid, wrong_dimension, mem), std::invalid_argument);
+  }
+
   test_that("signed weights can give a negative estimate for a positive function") {
     struct peaked : ghqCpp::ghq_problem {
       size_t n_vars() const override { return 2; }
