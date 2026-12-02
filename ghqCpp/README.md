@@ -17,33 +17,6 @@ Install the development version from GitHub with `remotes`.
 remotes::install_github(repo = "boennecd/ghq-cpp", subdir = "ghqCpp")
 ```
 
-## Use the C++ headers in an R package
-
-Add the following fields to the `DESCRIPTION` file.
-
-```dcf
-Imports: Rcpp
-LinkingTo: ghqCpp, psqn, Rcpp, RcppArmadillo
-SystemRequirements: C++17
-```
-
-Add the following lines to `src/Makevars` and to `src/Makevars.win` if
-you use that file.
-
-```make
-CXX_STD = CXX17
-PKG_CPPFLAGS = -DUSE_FC_LEN_T
-PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
-```
-
-Add these lines to `NAMESPACE`. Replace `yourPackage` with the package
-name in `DESCRIPTION`.
-
-``` r
-useDynLib(yourPackage, .registration = TRUE)
-importFrom(Rcpp, sourceCpp)
-```
-
 ## Use the Armadillo interface
 
 Derive from `arma_problem` to define callbacks with Armadillo vectors
@@ -52,11 +25,16 @@ receive const views of the input buffers. Treat the views and their
 aliases as read-only. Use them only during the call. Return owning
 results by value.
 
-This example integrates $\exp(-x^2)$ with a two-point rule. Put the code
-in `src/gaussian.cpp`.
+This example uses a two-point rule to approximate the expectation of
+$\exp(-x^2)$ under a standard normal distribution. Save the code as
+`gaussian.cpp`. Use a C++17 compiler and the R package build tools for
+your platform.
 
 ``` cpp
 #include <ghqCpp/ghq-armadillo.h>
+
+// [[Rcpp::depends(ghqCpp, psqn, RcppArmadillo)]]
+// [[Rcpp::plugins(cpp17)]]
 
 class gaussian final : public ghqCpp::arma_problem {
 public:
@@ -97,6 +75,14 @@ double gaussian_integral() {
 }
 ```
 
+Compile the file from its directory in R. Then call the exported
+function.
+
+``` r
+Rcpp::sourceCpp(file = "gaussian.cpp")
+gaussian_integral()
+```
+
 The two-point rule returns $\exp(-1)$. To evaluate the integrand at
 specific points, use `ghqCpp::eval(problem, points, workspace)`. The
 checked functions raise `std::invalid_argument` for incompatible
@@ -109,7 +95,7 @@ wrapper’s allocations and copies.
 Pass the same `gaussian` problem directly to `check_adaptive_ghq()`. The
 checker uses finite differences to compare the values and derivatives of
 the adaptive objective. Choose points where the selected integrand
-output is positive and finite. Add this code to `src/gaussian.cpp`.
+output is positive and finite. Add this code to `gaussian.cpp`.
 
 ``` cpp
 #include <ghqCpp/derivative-check.h>
@@ -123,13 +109,16 @@ bool check_gaussian_derivatives() {
 }
 ```
 
-Run `Rcpp::compileAttributes()` to generate both bindings. Add
-`export(gaussian_integral)` and `export(check_gaussian_derivatives)` to
-`NAMESPACE` to call the functions from R.
+Compile the updated file again to make the new function available.
 
-The derivative check returns `true`. If a check fails, inspect
-`result.failures` for the point and component indices, derivative order,
-and both values.
+``` r
+Rcpp::sourceCpp(file = "gaussian.cpp")
+check_gaussian_derivatives()
+```
+
+The call returns `TRUE` in R. If it returns `FALSE`, inspect
+`result.failures` in the C++ function. Each failure records the point
+and component indices, derivative order, and both values.
 
 ## Use the pointer interface
 
@@ -138,13 +127,16 @@ $\exp(-x^2)$. Keep the arrays alive while you use the rule. The `ghq()`
 function scales the rule for a standard normal distribution and uses the
 same rule for each dimension.
 
-To integrate $x^2$, put this code in `src/second-moment.cpp`. The
-callback receives a column-major matrix with one row per point and one
-column per variable. Write one column of outputs per quantity you want
-to integrate.
+To integrate $x^2$, put this code in `second-moment.cpp`. The callback
+receives a column-major matrix with one row per point and one column per
+variable. Write one column of outputs per quantity you want to
+integrate.
 
 ``` cpp
 #include <ghqCpp/ghq.h>
+
+// [[Rcpp::depends(ghqCpp, psqn, RcppArmadillo)]]
+// [[Rcpp::plugins(cpp17)]]
 
 class squared final : public ghqCpp::ghq_problem {
 public:
@@ -171,10 +163,15 @@ double second_moment() {
 }
 ```
 
-Add `export(second_moment)` to `NAMESPACE` and run
-`Rcpp::compileAttributes()` to generate the binding. The function
-`second_moment()` returns 1, the second moment of a standard normal
-distribution.
+Compile the file, then call the exported function.
+
+``` r
+Rcpp::sourceCpp(file = "second-moment.cpp")
+second_moment()
+```
+
+The function `second_moment()` returns 1, the second moment of a
+standard normal distribution.
 
 Use `rescale_problem` for a centered normal distribution with a
 covariance matrix. Use `rescale_shift_problem` to also supply a mean
@@ -199,3 +196,48 @@ ghqCpp::expected_survival_term(
 ```
 
     ## [1] 0.3678794
+
+## Use the C++ headers in an R package
+
+Copy the C++ files you tried with `sourceCpp()` into the package’s `src`
+directory. Keep the `Rcpp::export` attributes.
+
+Add the following fields to `DESCRIPTION`. Merge the dependencies with
+the package’s existing entries.
+
+```dcf
+Imports: Rcpp
+LinkingTo: ghqCpp, psqn, Rcpp, RcppArmadillo
+SystemRequirements: C++17
+```
+
+Add the following settings to `src/Makevars` and to `src/Makevars.win`
+if you use that file. Keep any existing compiler flags and libraries.
+
+```make
+CXX_STD = CXX17
+PKG_CPPFLAGS = -DUSE_FC_LEN_T
+PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
+```
+
+Add these lines to `NAMESPACE`. Replace `yourPackage` with the package
+name in `DESCRIPTION`.
+
+``` r
+useDynLib(yourPackage, .registration = TRUE)
+importFrom(Rcpp, sourceCpp)
+```
+
+Run `Rcpp::compileAttributes()` from the package root to generate the R
+and C++ bindings. To make the examples available to users of your
+package, add the exports for the functions you included.
+
+``` r
+export(gaussian_integral)
+export(check_gaussian_derivatives)
+export(second_moment)
+```
+
+If you use roxygen2, add the namespace directives and exports in roxygen
+comments and regenerate `NAMESPACE`. Install the package to call the
+exported functions from R.
