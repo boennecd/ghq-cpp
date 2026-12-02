@@ -144,9 +144,6 @@ Compile the file from its directory in R.
 Rcpp::sourceCpp(file = "poisson.cpp")
 ```
 
-Specify the counts, random-effect design, and covariance. Set the fixed
-effects so the marginal means range from 0.9 to 1.1.
-
 ```{r cluster-data, purl = FALSE}
 y <- c(0, 2, 1, 1)
 Z <- cbind(intercept = 1, time = c(-1, -0.4, 0.35, 1), group = c(0, 1, 0, 1))
