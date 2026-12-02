@@ -152,6 +152,7 @@ public:
 
     double grad(double const * __restrict__ val,
                 double       * __restrict__ gr);
+    void hess(double const *val, double *out);
   };
 
   adaptive_problem

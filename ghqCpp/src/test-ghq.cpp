@@ -1,4 +1,5 @@
 #include <ghqCpp/ghq.h>
+#include <ghqCpp/derivative-check.h>
 #include <testthat.h>
 #include <ghqCpp/integrand-mixed-mult-logit-term.h>
 
@@ -45,6 +46,18 @@ arma::uvec const which_cat1{0, 1},
  */
 
 context("combined_problem and rescale_shift_problem works as expected") {
+  test_that("shifted mixed logit passes the adaptive GHQ derivative check") {
+    simple_mem_stack<double> mem;
+    mixed_mult_logit_term<false> logit1(eta1, which_cat1),
+                                 logit2(eta2, which_cat2);
+    combined_problem combined({&logit1, &logit2});
+    rescale_shift_problem<false> problem(Sigma, mu, combined);
+
+    auto const result = check_adaptive_ghq(
+      problem, {{0., 0., 0.}, {.2, .4, -.3}, {-.5, .2, .6}}, mem);
+    expect_true(result.passed());
+  }
+
   test_that("log_integrand, log_integrand_grad, and log_integrand_x works") {
     /*
      log_integrand <- \(x){
