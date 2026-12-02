@@ -151,9 +151,7 @@ eta <- log(x = c(0.9, 1, 1.1, 1)) - rowSums(x = (Z %*% Sigma) * Z) / 2
 derivatives to find the mode and scale the rule around it.
 
 Choose the grid and adaptation separately. Pass one Hermite rule for a
-tensor grid. Pass a list of rules of orders 1 through $k$ for a Gaussian
-Smolyak grid of level $k$. Both inputs use weights for $\exp(-x^2)$. The
-kernel converts each rule to standard normal coordinates.
+tensor grid. Supply nodes and weights for $\exp(-x^2)$.
 
 For a nested sparse grid, pass `list(gk_level = k)` to this example. The
 Genz–Keister rules extend earlier Hermite rules and share their nodes.
@@ -162,41 +160,31 @@ Levels 1 through 16 use the smallest available one-dimensional rule
 exact through degree $2k-1$. [Genz and Keister
 (1996)](https://doi.org/10.1016/0377-0427(95)00232-4)
 
-The tensor rule evaluates all $k^D$ combinations. The ordinary Hermite
-Smolyak path combines lower-order tensor grids with signed weights. It
-evaluates repeated points each time they occur. A coarse sparse rule can
-give a nonpositive estimate for a positive likelihood. Check convergence
-before taking its logarithm. See [Heiss and Winschel
-(2008)](https://doi.org/10.1016/j.jeconom.2007.12.004).
+The tensor rule evaluates all $k^D$ combinations. The nested sparse grid
+uses signed weights. A coarse grid can give a nonpositive likelihood
+estimate. Check convergence before taking its logarithm.
 
 ``` r
 cluster_likelihood <- function(rule, adaptive) {
   poisson_integral(y = y, eta = eta, Z = Z, Sigma = Sigma,
                    rule = rule, adaptive = adaptive)
 }
-make_levels <- function(k) {
-  lapply(X = seq_len(length.out = k), FUN = function(i) fastGHQuad::gaussHermiteData(n = i))
-}
-levels8 <- make_levels(k = 8L)
+tensor8 <- fastGHQuad::gaussHermiteData(n = 8L)
 data.frame(
-  grid = rep(x = c("Tensor", "Smolyak", "Genz–Keister"), each = 2L),
-  adaptive = rep(x = c(FALSE, TRUE), times = 3L),
-  likelihood = c(cluster_likelihood(rule = levels8[[8L]], adaptive = FALSE),
-                 cluster_likelihood(rule = levels8[[8L]], adaptive = TRUE),
-                 cluster_likelihood(rule = levels8, adaptive = FALSE),
-                 cluster_likelihood(rule = levels8, adaptive = TRUE),
+  grid = rep(x = c("Tensor", "Genz–Keister"), each = 2L),
+  adaptive = rep(x = c(FALSE, TRUE), times = 2L),
+  likelihood = c(cluster_likelihood(rule = tensor8, adaptive = FALSE),
+                 cluster_likelihood(rule = tensor8, adaptive = TRUE),
                  cluster_likelihood(rule = list(gk_level = 8L), adaptive = FALSE),
                  cluster_likelihood(rule = list(gk_level = 8L), adaptive = TRUE))
 )
 ```
 
-    ##           grid adaptive   likelihood
-    ## 1       Tensor    FALSE 0.0039193892
-    ## 2       Tensor     TRUE 0.0039049979
-    ## 3      Smolyak    FALSE 0.0008861451
-    ## 4      Smolyak     TRUE 0.0039040060
-    ## 5 Genz–Keister    FALSE 0.0039353384
-    ## 6 Genz–Keister     TRUE 0.0039057049
+    ##           grid adaptive  likelihood
+    ## 1       Tensor    FALSE 0.003919389
+    ## 2       Tensor     TRUE 0.003904998
+    ## 3 Genz–Keister    FALSE 0.003935338
+    ## 4 Genz–Keister     TRUE 0.003905705
 
 To evaluate the integrand at specific points, use
 `ghqCpp::eval(problem, points, workspace)`. The checked functions raise
@@ -245,7 +233,7 @@ Use the horizontal axis to compare accuracy at a given runtime. Points
 at the reference discrepancy are unresolved.
 
 ``` r
-settings <- expand.grid(grid = c("Tensor", "Smolyak", "Genz–Keister"), adaptive = c(FALSE, TRUE),
+settings <- expand.grid(grid = c("Tensor", "Genz–Keister"), adaptive = c(FALSE, TRUE),
                         stringsAsFactors = FALSE)
 resolution <- max(abs(x = reference - reference_check),
                   .Machine$double.eps * abs(x = reference))
@@ -253,7 +241,7 @@ measure_setting <- function(grid, adaptive) {
   orders <- if (grid == "Tensor") c(2L, 4L, 8L, 16L, 32L) else c(2L, 4L, 6L, 8L, 12L)
   vapply(X = orders, FUN.VALUE = c(us = 0, error = 0), FUN = function(k) {
     rule <- switch(grid, Tensor = fastGHQuad::gaussHermiteData(n = k),
-                   Smolyak = make_levels(k = k), list(gk_level = k))
+                   list(gk_level = k))
     value <- cluster_likelihood(rule = rule, adaptive = adaptive)
     timing <- microbenchmark::microbenchmark(
       cluster_likelihood(rule = rule, adaptive = adaptive), times = 10L)
@@ -263,7 +251,7 @@ measure_setting <- function(grid, adaptive) {
 results <- Map(f = measure_setting, grid = settings$grid, adaptive = settings$adaptive)
 ```
 
-<img src="man/figures/README-speed-and-error-1.png" alt="Absolute Poisson likelihood error versus median runtime for fixed and adaptive tensor, ordinary Smolyak, and Genz–Keister rules"  />
+<img src="man/figures/README-speed-and-error-1.png" alt="Absolute Poisson likelihood error versus median runtime for fixed and adaptive tensor and Genz–Keister rules"  />
 
 ## Use the pointer interface
 
@@ -272,25 +260,16 @@ $\exp(-x^2)$. Keep the arrays alive while you use the rule. The `ghq()`
 function scales the rule for a standard normal distribution and uses the
 same rule for each dimension.
 
-For repeated sparse integrations, prepare the grid once. Supply a vector
-of `ghq_data` views for orders 1 through $k$. The prepared grid owns its
-points and combined weights. Each problem can use its own adaptive mode
-and curvature. Use the same dimension for all calls.
+For repeated Genz–Keister integrations, prepare the grid once. Reuse it
+for problems of the same dimension. Each problem can use its own mode
+and curvature.
 
 ``` cpp
-#include <ghqCpp/prepared-smolyak.h>
+#include <ghqCpp/genz-keister.h>
 
-// levels is a std::vector<ghqCpp::ghq_data>.
-ghqCpp::prepared_smolyak grid(levels, problem.n_vars());
+auto grid = ghqCpp::genz_keister(problem.n_vars(), 8);
 auto result = ghqCpp::ghq(grid, problem, workspace);
-
-// With <ghqCpp/genz-keister.h>, use a built-in nested grid.
-auto nested = ghqCpp::genz_keister(problem.n_vars(), 8);
-auto nested_result = ghqCpp::ghq(nested, problem, workspace);
 ```
-
-Preparation merges equal coordinates. When generating odd-order Hermite
-rules, set their center node to exactly zero to share the known origin.
 
 To integrate $x_1^2 + x_2^2 + x_3^2$, put this code in
 `second-moment.cpp`. The callback receives a column-major matrix with
@@ -335,7 +314,7 @@ Compile the file, then call the exported function.
 
 ``` r
 Rcpp::sourceCpp(file = "second-moment.cpp")
-second_moment(nodes = levels8[[8L]]$x, weights = levels8[[8L]]$w)
+second_moment(nodes = tensor8$x, weights = tensor8$w)
 ```
 
 The function `second_moment()` returns 3, the expected squared norm of a
@@ -358,8 +337,8 @@ ghqCpp::expected_survival_term(
   ws = 1,
   M = matrix(data = 0, nrow = 1L, ncol = 3L),
   Sigma = Sigma,
-  nodes = levels8[[8L]]$x,
-  weights = levels8[[8L]]$w,
+  nodes = tensor8$x,
+  weights = tensor8$w,
   use_adaptive = FALSE
 )
 ```

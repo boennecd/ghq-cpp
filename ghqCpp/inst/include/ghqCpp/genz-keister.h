@@ -1,20 +1,78 @@
 #ifndef GHQCPP_GENZ_KEISTER_H
 #define GHQCPP_GENZ_KEISTER_H
 
-#include "prepared-smolyak.h"
+#include "ghq.h"
+#include <limits>
 #include "detail/genz-keister-data.h"
 #include <array>
 
 namespace ghqCpp {
+namespace detail {
+inline void check_sparse_batch(size_t dim, size_t outputs, size_t target_size) {
+  if(dim == 0 || dim > 512 || target_size == 0)
+    throw std::invalid_argument("Supply 1 to 512 variables and a positive batch size");
+  constexpr auto blas_max = std::numeric_limits<int>::max();
+  if(target_size > blas_max || outputs > blas_max ||
+     target_size > std::vector<double>().max_size() / (dim + 1 + outputs))
+    throw std::invalid_argument("Smolyak batch exceeds supported dimensions");
+}
+
+} // namespace detail
+
+
+class genz_keister_grid;
+inline void ghq(double *res, genz_keister_grid const &grid, ghq_problem const &problem,
+                simple_mem_stack<double> &mem);
+
+/// Owns the standardized nodes and signed weights for repeated integrations.
+class genz_keister_grid {
+  size_t dimension, batch_size;
+  std::vector<double> points, weights;
+
+  genz_keister_grid(size_t dim, size_t size) : dimension(dim), batch_size(size) { }
+  friend genz_keister_grid genz_keister(size_t, size_t, size_t);
+
+public:
+  size_t n_points() const { return weights.size(); }
+
+  friend void ghq(double *res, genz_keister_grid const &grid,
+                  ghq_problem const &problem, simple_mem_stack<double> &mem) {
+    if(problem.n_vars() != grid.dimension)
+      throw std::invalid_argument("Genz-Keister grid dimension differs from the problem");
+    size_t const outputs = problem.n_out();
+    if(outputs == 0)
+      return;
+    size_t const capacity = std::min(grid.batch_size, grid.n_points());
+    detail::check_sparse_batch(grid.dimension, outputs, capacity);
+    double *outs = mem.get(capacity * outputs);
+    auto marker = mem.set_mark_raii();
+    std::fill_n(res, outputs, 0.);
+    for(size_t start = 0; start < grid.n_points();) {
+      size_t const n = std::min(capacity, grid.n_points() - start);
+      detail::accumulate_batch(res, outputs, outs, n, grid.points.data() + start * grid.dimension,
+                               grid.weights.data() + start, problem, mem);
+      start += n;
+    }
+    problem.post_process(res, mem);
+  }
+};
+
+inline std::vector<double> ghq(genz_keister_grid const &grid, ghq_problem const &problem,
+                               simple_mem_stack<double> &mem) {
+  std::vector<double> result(problem.n_out());
+  ghq(result.data(), grid, problem, mem);
+  return result;
+}
+
 
 /// Construct the nested normal-weight Smolyak rule of level 1..16.
 /// The result owns its grid and integrates through the usual ghq() overload.
-inline prepared_smolyak genz_keister(size_t dim, size_t level, size_t target_size = 128) {
+inline genz_keister_grid genz_keister(size_t dim, size_t level, size_t target_size = 128) {
   detail::check_sparse_batch(dim, 1, target_size);
   if(level == 0 || level > 16)
     throw std::invalid_argument("Genz-Keister levels must be in 1 through 16");
   size_t const budget = level - 1;
-  prepared_smolyak grid(dim, target_size);
+  genz_keister_grid grid(dim, target_size);
   using namespace detail;
 
   // Count each point at its birth level. Bound the allocation before traversal.

@@ -5,12 +5,6 @@
 - Mixed multinomial logit gradient evaluation now processes adjacent points
   together and reuses the output buffer.
 
-- Use `prepared_smolyak` to combine repeated nodes and reuse a sparse grid
-  across integrations of the same dimension.
-- Supply Hermite rules of orders 1 through k to `ghq()` to use Gaussian
-  Smolyak quadrature. The vignette compares runtime and likelihood error
-  for fixed and adaptive tensor and sparse rules.
-
 - Add checked Armadillo functions for existing quadrature problems. Derive from
   `arma_problem` to define callbacks that take read-only Armadillo views and
   return their results.

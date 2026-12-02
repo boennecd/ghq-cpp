@@ -48,16 +48,14 @@ Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &l
   for(int k : orders) {
     if(k < 1 || static_cast<size_t>(k) > levels.size()) Rcpp::stop("Invalid benchmark level");
     auto tensor = levels[k - 1];
-    std::vector<ghq_data> seq(levels.begin(), levels.begin() + k);
-    prepared_smolyak ordinary(seq, model.n_vars());
     auto nested = genz_keister(model.n_vars(), k);
-    char const *names[] = {"mode_curvature", "tensor_grid", "ordinary_build", "nested_build",
-                           "tensor_fixed", "tensor_adaptive", "ordinary_fixed", "ordinary_adaptive",
-                           "nested_fixed", "nested_adaptive", "tensor_full", "ordinary_full",
+    char const *names[] = {"mode_curvature", "tensor_grid", "nested_build",
+                           "tensor_fixed", "tensor_adaptive",
+                           "nested_fixed", "nested_adaptive", "tensor_full",
                            "nested_full", "nested_cold"};
     for(int r = -1; r < repeats; ++r) {
-      for(int j = 0; j < 14; ++j) {
-        int stage_id = (j + r + 1) % 14;
+      for(int j = 0; j < 10; ++j) {
+        int stage_id = (j + r + 1) % 10;
         std::vector<double> result;
         mem.reset();
         auto start = clock_type::now();
@@ -67,18 +65,14 @@ Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &l
             detail::visit_tensor_batches(tensor, model.n_vars(), model.n_out(), mem, 128,
               [](double const *x, double const *w, size_t, double *) { observe(x, w); });
             break;
-          case 2: { prepared_smolyak g(seq, model.n_vars()); observe(&g, &g); break; }
-          case 3: { auto g = genz_keister(model.n_vars(), k); observe(&g, &g); break; }
-          case 4: result = ghq(tensor, model, mem); break;
-          case 5: result = ghq(tensor, adapted, mem); break;
-          case 6: result = ghq(ordinary, model, mem); break;
-          case 7: result = ghq(ordinary, adapted, mem); break;
-          case 8: result = ghq(nested, model, mem); break;
-          case 9: result = ghq(nested, adapted, mem); break;
-          case 10: { adaptive_problem fit(model, mem); result = ghq(tensor, fit, mem); break; }
-          case 11: { adaptive_problem fit(model, mem); result = ghq(ordinary, fit, mem); break; }
-          case 12: { adaptive_problem fit(model, mem); result = ghq(nested, fit, mem); break; }
-          case 13: {
+          case 2: { auto g = genz_keister(model.n_vars(), k); observe(&g, &g); break; }
+          case 3: result = ghq(tensor, model, mem); break;
+          case 4: result = ghq(tensor, adapted, mem); break;
+          case 5: result = ghq(nested, model, mem); break;
+          case 6: result = ghq(nested, adapted, mem); break;
+          case 7: { adaptive_problem fit(model, mem); result = ghq(tensor, fit, mem); break; }
+          case 8: { adaptive_problem fit(model, mem); result = ghq(nested, fit, mem); break; }
+          case 9: {
             adaptive_problem fit(model, mem);
             result = ghq(genz_keister(model.n_vars(), k), fit, mem);
             break;
@@ -89,9 +83,8 @@ Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &l
         order.push_back(k); rep.push_back(r); stage.emplace_back(names[stage_id]); us.push_back(time);
         size_t const d = model.n_vars();
         double n = NA_REAL;
-        if(stage_id == 4 || stage_id == 5 || stage_id == 10) n = std::pow(double(k), d);
-        if(stage_id == 6 || stage_id == 7 || stage_id == 11) n = ordinary.n_points();
-        if(stage_id == 8 || stage_id == 9 || stage_id >= 12) n = nested.n_points();
+        if(stage_id == 3 || stage_id == 4 || stage_id == 7) n = std::pow(double(k), d);
+        if(stage_id == 5 || stage_id == 6 || stage_id >= 8) n = nested.n_points();
         points.push_back(n);
         valerr.push_back(result.empty() ? NA_REAL : error(result, 0, 1));
         graderr.push_back(result.empty() ? NA_REAL : error(result, 1, result.size()));

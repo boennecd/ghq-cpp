@@ -31,8 +31,8 @@ png(filename = file.path(out, "accuracy.png"), width = 1450, height = 1450, res 
 layout(mat = matrix(data = c(1:8, 9L, 9L), ncol = 2L, byrow = TRUE),
        heights = c(1, 1, 1, 1, 0.18))
 par(mar = c(3.6, 4.5, 2, 0.7), mgp = c(2.3, .7, 0))
-methods <- c("tensor_full", "ordinary_full", "nested_full")
-colors <- c("#176A89", "#A84718", "#53692C")
+methods <- c("tensor_full", "nested_full")
+colors <- c("#176A89", "#53692C")
 for (name in c("logit", "probit", "survival", "logit_probit")) {
   for (metric in c("value_error", "gradient_error")) {
     s <- result[result$dimension == 5L & result$integrand == name & result$stage %in% methods, ]
@@ -50,6 +50,6 @@ for (name in c("logit", "probit", "survival", "logit_probit")) {
 }
 par(mar = rep(x = 0, times = 4L))
 plot.new()
-legend(x = "center", legend = c("Tensor", "Ordinary Hermite Smolyak", "Genz–Keister Smolyak"),
-       pch = 15:17, col = colors, lty = 1, horiz = TRUE, bty = "n")
+legend(x = "center", legend = c("Tensor", "Genz–Keister Smolyak"),
+       pch = 15:16, col = colors, lty = 1, horiz = TRUE, bty = "n")
 invisible(dev.off())

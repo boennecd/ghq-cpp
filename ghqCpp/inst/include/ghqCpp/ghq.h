@@ -104,21 +104,6 @@ inline std::vector<double> ghq
   return out;
 }
 
-/// Gaussian Smolyak integration. Supply Hermite rules of orders 1 through k
-/// for exp(-x*x). Each view must remain valid for the duration of the call.
-/// Component grids share batches. Repeated points are evaluated separately.
-inline void ghq(double *res, std::vector<ghq_data> const &rules,
-                ghq_problem const &problem, simple_mem_stack<double> &mem,
-                size_t target_size = 128);
-
-inline std::vector<double> ghq(std::vector<ghq_data> const &rules,
-                               ghq_problem const &problem, simple_mem_stack<double> &mem,
-                               size_t target_size = 128) {
-  std::vector<double> out(problem.n_out());
-  ghq(out.data(), rules, problem, mem, target_size);
-  return out;
-}
-
 /**
  * Takes the integral
  *
@@ -367,6 +352,5 @@ public:
 } // namespace ghqCpp
 
 #include "detail/ghq-impl.h"
-#include "detail/smolyak.h"
 
 #endif

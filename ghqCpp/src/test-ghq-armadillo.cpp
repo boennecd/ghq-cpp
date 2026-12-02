@@ -186,7 +186,7 @@ context("Armadillo dimension limits") {
       Rcpp::_["x"] = Rcpp::NumericVector::create(0.),
       Rcpp::_["w"] = Rcpp::NumericVector::create(std::sqrt(arma::datum::pi)));
     Rcpp::List const invalid = Rcpp::List::create(
-      Rcpp::NumericVector::create(Rcpp::_["x"] = 0., Rcpp::_["w"] = 1.));
+      rule);
     CATCH_REQUIRE_THROWS_AS(integrate_r_rule(invalid, problem, mem), std::invalid_argument);
     problem.variable_count = 513;
     CATCH_REQUIRE_THROWS_AS(integrate_r_rule(rule, problem, mem), std::invalid_argument);
