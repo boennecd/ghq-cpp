@@ -1,4 +1,5 @@
 #include <ghqCpp/derivative-check.h>
+#include <psqn.h>
 #include <testthat.h>
 
 using namespace ghqCpp;
