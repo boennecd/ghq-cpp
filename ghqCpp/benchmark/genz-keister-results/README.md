@@ -1,21 +1,21 @@
 # Genz–Keister performance
 
-The plot compares adaptive calls on the five-effect fixtures. Each call computes the integral and all integrand derivatives. The nested grids are ready before timing, and mode finding runs on every call. Each point gives the median of 31 calls after one warm-up. Lines connect tested levels 3, 5, 7, 9 and 12. Errors below the discrepancy between the two reference rules are shown at that discrepancy.
+The first four rows compare adaptive calls on the five-effect fixtures. The fifth row shows the three-effect Poisson vignette with a prepared grid and with fresh preparation. Poisson returns the likelihood. The other models return the integral and its derivatives. The nested grids are ready before timing, and mode finding runs on every call. Each point gives the median after one warm-up, with 31 calls for the four gradient models and 101 for Poisson. Lines connect levels 3, 5, 7, 9 and 12 for the gradient models and all levels 1–16 for Poisson. Errors below the discrepancy between the two reference rules are shown at that discrepancy.
 
 ![Five-dimensional adaptive quadrature runtime versus error](accuracy.png)
 
 ## All integrands
 
-The [phase measurements](profile.csv) cover the three built-in integrands and the package's logit–probit product, each with three and five random effects. They include fixed and adaptive runs, tensor node counts, and the number of unique nested points. The gradient metric is the largest absolute error across integrand parameters. The reference uses adaptive tensor quadrature at orders 40 and 56 in three dimensions, and 20 and 26 in five. The CSV includes the discrepancy for each model and output metric. The vignette separately measures its custom Poisson cluster model.
+The [phase measurements](profile.csv) cover the three built-in integrands and the package's logit–probit product, each with three and five random effects. They include fixed and adaptive runs, tensor node counts, and the number of unique nested points. The gradient metric is the largest absolute error across integrand parameters. The reference uses adaptive tensor quadrature at orders 40 and 56 in three dimensions, and 20 and 26 in five. The CSV includes the discrepancy for each model and output metric. The same CSV includes the three-effect Poisson vignette model. Its gradient columns are empty.
 
 The table gives the fastest measured adaptive call that met a maximum gradient error of 1e−7 in five dimensions. Each cell gives median microseconds and the order or level in parentheses. A dash means the tested levels did not reach that tolerance.
 
 | Model | Tensor | Genz–Keister |
 |---|---:|---:|
-| logit | 1779.7 (7) | 204.8 (7) |
-| probit | 128.3 (5) | 79.7 (7) |
-| survival | 2810.1 (9) | — |
-| logit × probit | 2350.1 (7) | 276.2 (7) |
+| logit | 1740.1 (7) | 205.6 (7) |
+| probit | 127.5 (5) | 79.9 (7) |
+| survival | 2754.7 (9) | — |
+| logit × probit | 2357.8 (7) | 272.0 (7) |
 
 At level seven on the five-effect expected-survival fixture, adaptive tensor quadrature had maximum gradient error 3.97e−7. Adaptive Genz–Keister had error 2.16e−4.
 
@@ -25,11 +25,11 @@ These are independently timed stages for the five-effect mixed-logit gradient. T
 
 | Level | Mode and curvature (µs) | Tensor traversal (µs) | Nested build (µs) | Nested reused (µs) | Nested cold (µs) |
 |---:|---:|---:|---:|---:|---:|
-| 3 | 5.9 | 0.5 | 2.7 | 11.5 | 14.2 |
-| 5 | 6.2 | 2.0 | 12.8 | 45.3 | 58.7 |
-| 7 | 6.8 | 8.1 | 41.4 | 204.8 | 257.9 |
-| 9 | 7.4 | 24.8 | 115.1 | 685.0 | 810.0 |
-| 12 | 9.5 | 121.7 | 404.4 | 2707.7 | 3103.7 |
+| 3 | 6.0 | 0.5 | 2.9 | 11.6 | 14.4 |
+| 5 | 6.4 | 2.0 | 13.3 | 46.0 | 59.5 |
+| 7 | 6.6 | 8.7 | 42.5 | 205.6 | 249.4 |
+| 9 | 7.4 | 25.0 | 118.2 | 695.1 | 818.3 |
+| 12 | 8.9 | 177.9 | 409.3 | 2744.2 | 3124.3 |
 
 The nested constructor computes signed Smolyak weights from differences of the tabulated rules. Each distinct absolute-coordinate tuple has a single weight. The constructor writes all its sign variants using that weight. A separate 51-repetition construction benchmark compared this implementation with recomputing the same weight for each sign. In five dimensions, level-seven preparation fell from 114 to 41 µs and level twelve fell from 1,398 to 376 µs. The evaluator applies the same adaptive transformation as the tensor path.
 
@@ -51,3 +51,25 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 Rscript benchmark/bench-logit-kernel.R 
 The [three-rule comparison](https://github.com/boennecd/ghq-cpp/tree/628e4c14a5070fd22738fc6eefeb673c89018266/ghqCpp/benchmark/genz-keister-results) records the measurements used to retire the ordinary Gaussian Smolyak rule.
 
 For native CPU sampling, use `benchmark/profile-logit-cpu.R` with gperftools installed and its link flags in `PKG_LIBS`. Runs used Debian 13 on AMD EPYC 9V74, R 4.5.3, GCC 16.2.0 with `-O3` and single-thread OpenBLAS 0.3.34.
+
+## Vignette Poisson cluster
+
+Run `Rscript benchmark/profile-poisson.R results` from the package root. The script executes the model and inputs from the vignette and uses adaptive tensor orders 64 and 80 to check the reference (absolute discrepancy 1.4e−17). It records native timings for all orders or levels 1–16, with 101 repetitions. The [full measurements](poisson.csv) include fixed and adaptive calls. Timings below are medians on the benchmark machine.
+
+| Adaptive at order or level 8 | Points | ns/point, fitted mode | Fresh fit + integration (µs) | Absolute error |
+|---|---:|---:|---:|---:|
+| Tensor | 512 | 36.0 | 24.7 | 2.03e−8 |
+| Genz–Keister, prepared | 381 | 34.1 | 19.3 | 6.87e−7 |
+| Genz–Keister, freshly built | 381 | — | 28.4 | 6.87e−7 |
+
+The fitted-mode column divides integration time by the number of distinct points. This includes coordinate traversal, transformation, the Poisson callback, weighting and reduction. The isolated mode fit took 5.9 µs and grid construction took 9.4 µs. Native cold timings include a fresh mode fit and grid. The vignette additionally times the R wrapper and covariance setup.
+
+Three effects explain the plot. First, the vignette rebuilds the nested grid for each call. Second, in three dimensions the level-eight grid saves only 26% of the points. Third, the sparse rule omits simultaneous refinements along several axes. The Poisson likelihood contains exponentials of linear predictors that mix the effects. Tensor and sparse quadrature therefore integrate different higher-order terms. At level eight the sparse absolute error is 34 times larger despite a lower integration cost per point. The experiment measures the error difference without assigning it to a particular mixed derivative.
+
+The sparse error varies irregularly. The table gives the fastest measured adaptive calls meeting each absolute likelihood error target. Each cell gives median microseconds and the order or level in parentheses.
+
+| Target | Tensor | Genz–Keister, prepared | Genz–Keister, freshly built |
+|---|---:|---:|---:|
+| 1e-07 | 20.5 (7) | 12.3 (6) | 17.1 (6) |
+| 1e-08 | 33.7 (9) | 23.9 (9) | 36.4 (9) |
+| 1e-09 | 53.6 (11) | — | — |

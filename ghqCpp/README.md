@@ -253,6 +253,17 @@ results <- Map(f = measure_setting, grid = settings$grid, adaptive = settings$ad
 
 <img src="man/figures/README-speed-and-error-1.png" alt="Absolute Poisson likelihood error versus median runtime for fixed and adaptive tensor and Genz–Keister rules"  />
 
+The plot uses selected levels. The signed sparse-grid error can rise on
+refinement. On this cluster, adaptive Genz–Keister has absolute
+likelihood error about $2.7 \times 10^{-8}$ at level 6 and
+$6.9 \times 10^{-7}$ at level 8. A separate benchmark checks every level
+from 1 through 16 against a finer tensor reference. At level 8 the
+sparse rule uses 381 points. The tensor rule uses 512. Reusing the
+sparse grid reduces runtime, but gives the same estimate. For absolute
+error below $10^{-9}$, only the tensor rule met the target on this
+fixture. See the [Poisson
+benchmark](https://github.com/boennecd/ghq-cpp/blob/genz-keister/ghqCpp/benchmark/genz-keister-results/README.md#vignette-poisson-cluster).
+
 ## Use the pointer interface
 
 Give `ghq_data` the nodes and weights for the weight function

@@ -23,33 +23,13 @@ for (case in cases) {
     rows[[length(x = rows) + 1L]] <- data.frame(dimension = d, integrand = name, summary)
   }
 }
-write.csv(x = do.call(what = rbind, args = rows), file = file.path(out, "profile.csv"), row.names = FALSE)
-
-# Compare end-to-end fixed-grid adaptive calls after each sparse grid is prepared.
+source(file = "benchmark/profile-poisson.R", local = TRUE)
+poisson <- profile_poisson_case()
+write.csv(x = poisson, file = file.path(out, "poisson.csv"), row.names = FALSE)
+poisson$ns_per_point <- NULL
+poisson$gradient_error <- poisson$gradient_ref_gap <- NA_real_
+rows[[length(x = rows) + 1L]] <- data.frame(dimension = 3L, integrand = "poisson", poisson)
 result <- do.call(what = rbind, args = rows)
-png(filename = file.path(out, "accuracy.png"), width = 1450, height = 1450, res = 150)
-layout(mat = matrix(data = c(1:8, 9L, 9L), ncol = 2L, byrow = TRUE),
-       heights = c(1, 1, 1, 1, 0.18))
-par(mar = c(3.6, 4.5, 2, 0.7), mgp = c(2.3, .7, 0))
-methods <- c("tensor_full", "nested_full")
-colors <- c("#176A89", "#53692C")
-for (name in c("logit", "probit", "survival", "logit_probit")) {
-  for (metric in c("value_error", "gradient_error")) {
-    s <- result[result$dimension == 5L & result$integrand == name & result$stage %in% methods, ]
-    floor <- max(if (metric == "value_error") s$value_ref_gap else s$gradient_ref_gap,
-                 .Machine$double.xmin)
-    plot(x = s$us, y = pmax(s[[metric]], floor), type = "n", log = "xy", las = 1,
-         main = paste(gsub(pattern = "_", replacement = " × ", x = name),
-                      if (metric == "value_error") "· value" else "· gradient"),
-         xlab = "Median time (µs)", ylab = "Absolute error")
-    for (i in seq_along(along.with = methods)) {
-      d <- s[s$stage == methods[i], ]
-      lines(x = d$us, y = pmax(d[[metric]], floor), type = "b", pch = 14L + i, col = colors[i])
-    }
-  }
-}
-par(mar = rep(x = 0, times = 4L))
-plot.new()
-legend(x = "center", legend = c("Tensor", "Genz–Keister Smolyak"),
-       pch = 15:16, col = colors, lty = 1, horiz = TRUE, bty = "n")
-invisible(dev.off())
+write.csv(x = result, file = file.path(out, "profile.csv"), row.names = FALSE)
+source(file = "benchmark/plot-quadrature.R", local = TRUE)
+plot_quadrature(result = result, out = out)
