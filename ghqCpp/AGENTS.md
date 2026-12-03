@@ -19,6 +19,14 @@
 - List vignette `Rcpp::sourceCpp()` dependencies in `Suggests` if they
   appear only in `LinkingTo`. The vignette rebuild needs them at run time.
 
+## Thread safety
+
+- Keep the C++ core safe for concurrent calls, including calls from OpenMP
+  workers. Give each worker its own mutable quadrature workspace.
+- Share prepared grids as immutable data. Synchronize lookup, publication,
+  and eviction in shared mutable caches. Keep a grid alive until every
+  worker using it finishes.
+
 ## C++ and R boundary
 
 - Keep the C++ algorithms independent of the R runtime where possible.
