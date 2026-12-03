@@ -195,6 +195,34 @@ context("Tensor quadrature workspace") {
 }
 
 context("Nested Genz-Keister quadrature") {
+  test_that("all sign variants keep their coordinates and weights across batch boundaries") {
+    struct signs : ghqCpp::ghq_problem {
+      size_t n_vars() const override { return 5; }
+      size_t n_out() const override { return 32; }
+      void eval(double const *x, size_t n, double *out,
+                ghqCpp::simple_mem_stack<double> &) const override {
+        std::fill_n(out, n * n_out(), 0.);
+        for(size_t i = 0; i < n; ++i) {
+          size_t mask = 0, j = 0;
+          for(; j < n_vars(); ++j) {
+            double const coordinate = x[i + j*n];
+            if(std::abs(std::abs(coordinate) - std::sqrt(3.)) > 1e-14) break;
+            mask = 2*mask + (coordinate < 0);
+          }
+          if(j == n_vars()) out[i + mask*n] = 1.;
+        }
+      }
+    } problem;
+    ghqCpp::simple_mem_stack<double> mem;
+    // At level six the joint first refinement just fits in five dimensions.
+    // Each of its 32 off-axis nodes has weight (1/6)^5.
+    for(size_t batch : {1u, 7u, 128u}) {
+      auto grid = ghqCpp::genz_keister(5, 6, batch);
+      auto values = ghqCpp::ghq(grid, problem, mem);
+      for(double w : values) expect_true(std::abs(w - std::pow(1./6., 5)) < 1e-16);
+    }
+  }
+
   test_that("the accuracy schedule integrates standard normal moments") {
     ghqCpp::simple_mem_stack<double> mem;
     for(unsigned level = 1; level <= 16; ++level) {

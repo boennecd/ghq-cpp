@@ -1,5 +1,7 @@
 # Genz–Keister performance
 
+The [updated constructor and cache study](../grid-construction-results/README.md) measures the revised grid builder, cache hits and misses, and calls that change dimension. The timings below are the original five-model study before that constructor change.
+
 The first four rows compare adaptive calls on the five-effect fixtures. The fifth row shows the three-effect Poisson vignette with a prepared grid and with fresh preparation. Poisson returns the likelihood. The other models return the integral and its derivatives. Every panel includes a fresh mode fit. The final panel also includes nested-grid preparation. Each point gives the median after one warm-up, with 31 calls for the four gradient models and 101 for Poisson. Lines connect levels 3, 5, 7, 9 and 12 for the gradient models and all levels 1–16 for Poisson. Errors below the discrepancy between the two reference rules are shown at that discrepancy.
 
 ![Adaptive runtime versus error for four five-effect models and the three-effect Poisson vignette](accuracy.png)

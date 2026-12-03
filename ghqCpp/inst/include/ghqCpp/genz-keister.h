@@ -101,54 +101,74 @@ inline genz_keister_grid genz_keister(size_t dim, size_t level, size_t target_si
   // the budget. Convolve the weights along each prefix of a point. Both
   // signs have the same weight. Each distinct point is written once.
   using polynomial = std::array<long double, 16>;
-  std::array<polynomial, 16> differences{};
-  std::array<double, 16> nodes{};
-  for(size_t t = 0; t < 16; ++t) {
-    nodes[t] = gk_abscissae[t] * std::sqrt(2.);
-    long double previous = 0;
-    for(size_t i = 0; i < 7; ++i) {
-      long double const weight = gk_weights[i][t] / std::sqrt(std::acos(-1.L));
-      differences[t][i] = weight - previous;
-      previous = weight;
+  // These one-dimensional constants are shared by all dimensions and levels.
+  static const auto differences = [] {
+    std::array<polynomial, 16> result{};
+    for(size_t t = 0; t < 16; ++t) {
+      long double previous = 0;
+      for(size_t i = 0; i < 7; ++i) {
+        long double const weight = gk_weights[i][t] / std::sqrt(std::acos(-1.L));
+        result[t][i] = weight - previous;
+        previous = weight;
+      }
     }
-  }
+    return result;
+  }();
 
   std::vector<double> point(dim);
   size_t row = 0;
   std::vector<size_t> nonzero;
   nonzero.reserve(std::min(dim, budget));
-  auto emit_signs = [&](auto &self, size_t index, double weight) -> void {
-    if(index == nonzero.size()) {
-      size_t const start = row - row % target_size;
+  auto emit_signs = [&](double weight) {
+    // All sign variants are consecutive. Write columns of the current
+    // batch contiguously, leaving the value-initialized zero axes alone.
+    size_t const variants = size_t{1} << nonzero.size();
+    for(size_t offset = 0; offset < variants;) {
+      size_t const col_row = row % target_size;
+      size_t const start = row - col_row;
       size_t const stride = std::min(target_size, grid.weights.size() - start);
-      for(size_t j = 0; j < dim; ++j)
-        grid.points[start * dim + j * stride + (row - start)] = point[j];
-      grid.weights[row++] = weight;
-      return;
+      size_t const n = std::min(variants - offset, stride - col_row);
+      std::fill_n(grid.weights.data() + row, n, weight);
+      for(size_t j = 0; j < nonzero.size(); ++j) {
+        auto axis = nonzero[j];
+        auto dest = grid.points.data() + start * dim + axis * stride + col_row;
+        size_t const bit = size_t{1} << (nonzero.size() - 1 - j);
+        double const x = point[axis];
+        for(size_t i = 0; i < n; ++i)
+          dest[i] = (offset + i) & bit ? -x : x;
+      }
+      offset += n;
+      row += n;
     }
-    auto &coordinate = point[nonzero[index]];
-    self(self, index + 1, weight);
-    coordinate = -coordinate;
-    self(self, index + 1, weight);
-    coordinate = -coordinate;
   };
   auto visit = [&](auto &self, size_t axis, size_t remaining, polynomial const &prefix) -> void {
-    if(axis == dim) {
-      emit_signs(emit_signs, 0, static_cast<double>(prefix[remaining]));
+    if(remaining == 0) {
+      // Only the origin is admissible on the remaining axes.
+      long double weight = prefix[0];
+      for(size_t j = axis; j < dim; ++j) weight *= differences[0][0];
+      emit_signs(static_cast<double>(weight));
       return;
     }
     for(size_t birth = 0; birth < 7 && gk_cost[birth] <= remaining; ++birth) {
       size_t const rest = remaining - gk_cost[birth];
       for(size_t t = birth ? gk_half_size[birth - 1] : 0; t < gk_half_size[birth]; ++t) {
-        polynomial next{};
-        for(size_t i = birth; i < 7 && gk_cost[i] <= remaining; ++i) {
-          size_t const shift = gk_cost[i] - gk_cost[birth];
-          for(size_t q = shift; q <= rest; ++q)
-            next[q] += differences[t][i] * prefix[q - shift];
-        }
-        point[axis] = nodes[t];
+        point[axis] = gk_abscissae[t] * std::sqrt(2.);
         if(t > 0) nonzero.push_back(axis);
-        self(self, axis + 1, rest, next);
+        if(axis + 1 == dim) {
+          // Only the coefficient for this budget is consumed at a leaf.
+          long double weight = 0;
+          for(size_t i = birth; i < 7 && gk_cost[i] <= remaining; ++i)
+            weight += differences[t][i] * prefix[remaining - gk_cost[i]];
+          emit_signs(static_cast<double>(weight));
+        } else {
+          polynomial next{};
+          for(size_t i = birth; i < 7 && gk_cost[i] <= remaining; ++i) {
+            size_t const shift = gk_cost[i] - gk_cost[birth];
+            for(size_t q = shift; q <= rest; ++q)
+              next[q] += differences[t][i] * prefix[q - shift];
+          }
+          self(self, axis + 1, rest, next);
+        }
         if(t > 0) nonzero.pop_back();
       }
     }

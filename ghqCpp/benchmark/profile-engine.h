@@ -1,5 +1,5 @@
 #pragma once
-#include <ghqCpp/genz-keister.h>
+#include <ghqCpp/genz-keister-cache.h>
 #include <chrono>
 
 namespace quadrature_benchmark {
@@ -42,15 +42,23 @@ Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &l
     if(k < 1 || static_cast<size_t>(k) > levels.size()) Rcpp::stop("Invalid benchmark level");
     auto tensor = levels[k - 1];
     auto nested = genz_keister(model.n_vars(), k);
+    auto const fixed_check = ghq(nested, model, mem);
+    auto const adapted_check = ghq(nested, adapted, mem);
+    cached_genz_keister(model.n_vars(), k);
     char const *names[] = {"mode_curvature", "tensor_grid", "nested_build",
                            "tensor_fixed", "tensor_adaptive",
                            "nested_fixed", "nested_adaptive", "tensor_full",
-                           "nested_full", "nested_cold"};
+                           "nested_full", "nested_cold", "cached_full", "cached_full_miss",
+                           "cached_fixed", "cached_fixed_miss", "nested_fixed_cold"};
+    int const stages = sizeof(names) / sizeof(*names);
     for(int r = -1; r < repeats; ++r) {
-      for(int j = 0; j < 10; ++j) {
-        int stage_id = (j + r + 1) % 10;
+      for(int j = 0; j < stages; ++j) {
+        int stage_id = (j + r + 1) % stages;
         std::vector<double> result;
         mem.reset();
+        // Miss trials clear outside timing. The completed lookup leaves this
+        // key warm for subsequent hit trials, including the first rotation.
+        if(stage_id == 11 || stage_id == 13) clear_genz_keister_cache();
         auto start = clock_type::now();
         switch(stage_id) {
           case 0: { adaptive_problem fit(model, mem); observe(&fit, &fit); break; }
@@ -70,8 +78,21 @@ Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &l
             result = ghq(genz_keister(model.n_vars(), k), fit, mem);
             break;
           }
+          case 10: case 11: {
+            adaptive_problem fit(model, mem);
+            result = ghq(*cached_genz_keister(model.n_vars(), k), fit, mem);
+            break;
+          }
+          case 12: case 13:
+            result = ghq(*cached_genz_keister(model.n_vars(), k), model, mem);
+            break;
+          case 14:
+            result = ghq(genz_keister(model.n_vars(), k), model, mem);
+            break;
         }
         double const time = elapsed(start);
+        if(stage_id >= 10 && result != (stage_id <= 11 ? adapted_check : fixed_check))
+          Rcpp::stop("Cached or rebuilt grid changed an integration output");
         if(r < 0) continue;
         order.push_back(k); rep.push_back(r); stage.emplace_back(names[stage_id]); us.push_back(time);
         size_t const d = model.n_vars();
