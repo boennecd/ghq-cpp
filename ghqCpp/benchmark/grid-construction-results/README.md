@@ -32,7 +32,7 @@ The table shows adaptive calls in µs at level seven in five dimensions, except 
 | logit × probit | 312.9 | 296.4 | 294.2 | 269.0 | 270.2 | 9% |
 | poisson | 26.7 | 22.9 | 23.0 | 19.0 | 18.9 | 17% |
 
-The [complete measurements](profile.csv) also include fixed-mode calls, tensor baselines, all levels, values, gradients, reference gaps and the individual run medians. [Runtime versus error](accuracy.png) compares the revised paths. The four five-effect panels show maximum gradient error. Poisson shows likelihood error. The floor is the discrepancy between the two refined tensor references.
+The [complete measurements](profile.csv) also include fixed-mode calls, tensor baselines, all tested levels, value and gradient errors, reference gaps and the individual run medians. [Runtime versus error](accuracy.png) compares the revised paths. The four five-effect panels show maximum gradient error. Poisson shows likelihood error. The floor is the discrepancy between the two refined tensor references.
 
 With adaptation disabled, the same representative levels give these complete-call timings:
 
