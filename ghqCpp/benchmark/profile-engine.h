@@ -91,4 +91,3 @@ Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &l
     Rcpp::_["gradient_ref_gap"]=error(check, 1, reference.size()));
 }
 }
-
