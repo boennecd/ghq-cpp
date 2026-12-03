@@ -296,6 +296,27 @@ auto grid = ghqCpp::genz_keister(problem.n_vars(), 8);
 auto result = ghqCpp::ghq(grid, problem, workspace);
 ```
 
+When independent calls need the same grid, use the shared cache. It keys
+grids by dimension, level, and batch size. Each worker keeps two recent grid keys and weak references. A hit in either
+slot bypasses the map mutex. Workers can share the same grid storage.
+
+```cpp
+#include <ghqCpp/genz-keister-cache.h>
+
+auto grid = ghqCpp::cached_genz_keister(problem.n_vars(), 8);
+auto result = ghqCpp::ghq(*grid, problem, workspace);
+ghqCpp::clear_genz_keister_cache();  // grid remains usable by this caller
+```
+
+For an OpenMP loop over one grid, acquire the handle before the loop and
+use a separate workspace for each worker. Clear the cache when you finish a
+series of calls and want to release its ownership. Other owners keep their
+grids alive. The cache uses a 100 MB retention budget and evicts the
+oldest inserted grids first. An oversized grid is returned directly.
+Construction and active handles can use additional memory. The cache is
+header-defined. Separately loaded libraries can have separate instances.
+Call the release function from the same library that acquired the grids.
+
 To integrate $x_1^2 + x_2^2 + x_3^2$, put this code in `second-moment.cpp`.
 The callback receives a column-major matrix with one row per point and one column per variable.
 Write one column of outputs per quantity you want to integrate.

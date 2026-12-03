@@ -73,3 +73,15 @@ The sparse error varies irregularly. The table gives the fastest measured adapti
 | 1e-07 | 20.5 (7) | 12.3 (6) | 17.1 (6) |
 | 1e-08 | 33.7 (9) | 23.9 (9) | 36.4 (9) |
 | 1e-09 | 53.6 (11) | — | — |
+
+## Cache lookup under OpenMP
+
+Run `Rscript benchmark/bench-grid-cache.R` from the package root to compare a mutex-only shared index, shared grids with two worker-local weak references, a keyed worker-private map that owns separate grids, and handles acquired before the loop. Each run preloads the grids before timing and makes 100,000 acquisitions per worker. The table gives median elapsed nanoseconds divided by the total acquisitions across workers, over 11 runs. It measures aggregate throughput. The benchmark constructs grids before timing and times only handle acquisition. [All timings](cache.csv)
+
+| Warm lookup | One worker, same key | Two workers, same key | Two workers, alternating keys |
+|---|---:|---:|---:|
+| Shared, mutex on each lookup | 21.0 | 62.7 | 65.8 |
+| Shared, two worker-local slots | 19.1 | 40.0 | 50.6 |
+| Worker-private keyed map | 9.0 | 4.4 | 4.7 |
+
+Worker-local hits remove map contention. Acquiring ownership still updates a shared reference count. Fully private grids avoid that traffic at the cost of constructing and retaining copies per worker. Use an acquired handle across the loop when the grid is known in advance. The pre-acquired control measured under 1 ns per iteration on this machine.

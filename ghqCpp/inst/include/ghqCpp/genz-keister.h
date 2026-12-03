@@ -34,6 +34,9 @@ class genz_keister_grid {
 
 public:
   size_t n_points() const { return weights.size(); }
+  size_t storage_bytes() const {
+    return sizeof(*this) + (points.capacity() + weights.capacity()) * sizeof(double);
+  }
 
   friend void ghq(double *res, genz_keister_grid const &grid,
                   ghq_problem const &problem, simple_mem_stack<double> &mem) {

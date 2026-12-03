@@ -2,6 +2,8 @@
 
 - Use `genz_keister(dimension, level)` for a reusable nested normal-weight
   quadrature rule. Choose levels 1 through 16 for fixed or adaptive integration.
+- Use `cached_genz_keister()` to share prepared grids across workers. Call
+  `clear_genz_keister_cache()` to release the cache’s ownership.
 - Mixed multinomial logit gradient evaluation now processes adjacent points
   together and reuses the output buffer.
 
