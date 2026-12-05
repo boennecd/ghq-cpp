@@ -264,6 +264,107 @@ error below $10^{-9}$, only the tensor rule met the target on this
 fixture. See the [Poisson
 benchmark](https://github.com/boennecd/ghq-cpp/blob/genz-keister/ghqCpp/benchmark/genz-keister-results/README.md#vignette-poisson-cluster).
 
+## Compare mixed logit at a fixed gradient accuracy
+
+Here four observations share five random effects. Each effect shifts one
+nonreference category in a multinomial logit model. The observed
+categories are 0 through 3, with 0 denoting the reference category. We
+want every derivative of the likelihood with respect to the offsets to
+have absolute error below $10^{-7}$.
+
+Both methods use the same gradient integrand and fit a fresh adaptive
+mode. The first output is the likelihood. The remaining outputs are the
+derivatives in column order of the offset matrix.
+
+``` cpp
+#ifndef USE_FC_LEN_T
+#define USE_FC_LEN_T
+#endif
+#include <ghqCpp/genz-keister-cache.h>
+#include <ghqCpp/integrand-mixed-mult-logit-term.h>
+#include <ghqCpp/rcpp-rule.h>
+
+// [[Rcpp::depends(ghqCpp, psqn, RcppArmadillo)]]
+// [[Rcpp::plugins(cpp17)]]
+// [[Rcpp::export(rng = false)]]
+std::vector<double> logit_example(const arma::mat &eta, const arma::mat &Sigma,
+                                  const arma::uvec &category, Rcpp::List rule) {
+  ghqCpp::simple_mem_stack<double> mem;
+  ghqCpp::mixed_mult_logit_term<true> term(eta, category);
+  ghqCpp::rescale_problem<> model(Sigma, term);
+  ghqCpp::adaptive_problem adapted(model, mem);
+  if (rule.containsElementNamed("gk_level")) {
+    auto grid = ghqCpp::cached_genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
+    return ghqCpp::ghq(*grid, adapted, mem);
+  }
+  return ghqCpp::integrate_r_rule(rule, adapted, mem);
+}
+```
+
+``` r
+offsets <- rbind(c(-0.232,  0.435,  0.555,  0.303),
+                 c( 0.540,  0.984,  0.869, -0.749),
+                 c(-0.005, -0.240, -0.576, -0.466),
+                 rep(x = -1.5, times = 4L), rep(x = -2, times = 4L))
+covariance <- diag(x = c(1, 1, 1, 0.2, 0.15))
+covariance[1:3, 1:3] <- matrix(data = c(1.072, 0.761, -0.920,
+                                        0.761, 3.421, -1.563,
+                                       -0.920, -1.563, 2.445), nrow = 3L)
+fit_logit <- function(rule) {
+  logit_example(eta = offsets, Sigma = covariance, category = 0:3, rule = rule)
+}
+```
+
+Check the reference by increasing the adaptive tensor order from 13 to
+15. For each rule, try orders or levels 1 through 7 and time the first
+that meets the target. The accuracy sweep prepares the one-dimensional
+tensor rules and warms the Genz–Keister cache before timing.
+
+``` r
+reference13 <- fit_logit(rule = fastGHQuad::gaussHermiteData(n = 13L))
+reference15 <- fit_logit(rule = fastGHQuad::gaussHermiteData(n = 15L))
+target <- 1e-7
+stopifnot(max(abs(x = reference15[-1L] - reference13[-1L])) < target / 100)
+gradient_error <- function(rule) {
+  max(abs(x = fit_logit(rule = rule)[-1L] - reference15[-1L]))
+}
+tensor_rules <- lapply(X = 1:7, FUN = fastGHQuad::gaussHermiteData)
+nested_rules <- lapply(X = 1:7, FUN = function(i) list(gk_level = i))
+tensor_errors <- vapply(X = tensor_rules, FUN = gradient_error, FUN.VALUE = 0.)
+nested_errors <- vapply(X = nested_rules, FUN = gradient_error, FUN.VALUE = 0.)
+order <- which(tensor_errors < target)[1L]
+level <- which(nested_errors < target)[1L]
+stopifnot(!is.na(order), level == 7L)
+tensor_rule <- tensor_rules[[order]]
+nested_rule <- nested_rules[[level]]
+logit_times <- microbenchmark::microbenchmark(
+  tensor = fit_logit(rule = tensor_rule), nested = fit_logit(rule = nested_rule), times = 31L)
+logit_us <- vapply(X = c("tensor", "nested"), FUN.VALUE = 0., FUN = function(method) {
+  median(x = logit_times$time[logit_times$expr == method]) / 1e3
+})
+data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level),
+           points = c(order^nrow(offsets), 2033),
+           max_gradient_error = c(tensor_errors[order], nested_errors[level]), median_us = unname(obj = logit_us))
+```
+
+    ##           rule order_or_level points max_gradient_error median_us
+    ## 1       Tensor              6   7776       9.992947e-08   809.151
+    ## 2 Genz–Keister              7   2033       4.850810e-08   208.489
+
+Both rules meet the gradient target. Genz–Keister visits 2,033 points
+per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.9
+times as fast in this run. The [five-model
+benchmark](https://github.com/boennecd/ghq-cpp/blob/genz-keister/ghqCpp/benchmark/grid-construction-results/README.md#runtime-at-matched-error)
+also compares other orders and includes grid construction.
+
+The plot follows both adaptive rules from 1 through 9 nodes per
+dimension or sparse-grid levels. The dotted line marks the gradient
+target. Each point is the median of 31 calls with a fresh mode fit and a
+prepared rule. Errors below the discrepancy between the two reference
+gradients are unresolved.
+
+<img src="man/figures/README-logit-speed-and-error-1.png" alt="Maximum absolute mixed-logit gradient error versus median runtime for adaptive tensor and Genz–Keister quadrature. A horizontal line marks the target of 1e-7."  />
+
 ## Use the pointer interface
 
 Give `ghq_data` the nodes and weights for the weight function
@@ -358,6 +459,58 @@ Use `rescale_problem` for a centered normal distribution with a
 covariance matrix. Use `rescale_shift_problem` to also supply a mean
 vector. To use `adaptive_problem`, implement the log integrand, its
 gradient, and its Hessian for the output that determines the adaptation.
+
+## Measure the Armadillo wrapper on a probit integral
+
+For a standard normal vector $U$, the probit probability has a known
+integral:
+
+$$E\!\left[\Phi\!\left(\frac{\eta+z^T U}{s}\right)\right]
+= \Phi\!\left(\frac{\eta}{\sqrt{s^2+z^Tz}}\right).$$
+
+The [C++
+example](https://github.com/boennecd/ghq-cpp/blob/genz-keister/ghqCpp/src/probit-example.cpp)
+uses the same probit kernel and fixed tensor grid through two
+interfaces. The pointer callback writes into the supplied output buffer.
+The Armadillo callback returns an owning matrix. The wrapper checks its
+dimensions and copies it into that buffer. Both timings include the R
+call and the full integral. Compare medians on your machine, especially
+for small batches.
+
+``` r
+z_probit <- c(0.35, -0.5)
+probit_rule <- fastGHQuad::gaussHermiteData(n = 12L)
+probit <- function(armadillo, rule = probit_rule) {
+  ghqCpp::mixed_probit_example(s = 1.2, eta = -0.4, z = z_probit,
+    nodes = rule$x, weights = rule$w, use_armadillo = armadillo)
+}
+exact <- pnorm(q = -0.4 / sqrt(x = 1.2^2 + sum(z_probit^2)))
+probabilities <- c(probit(armadillo = FALSE), probit(armadillo = TRUE))
+stopifnot(max(abs(x = probabilities - exact)) < 1e-11)
+probit_times <- microbenchmark::microbenchmark(
+  pointer = probit(armadillo = FALSE), armadillo = probit(armadillo = TRUE), times = 501L)
+probit_us <- vapply(X = c("pointer", "armadillo"), FUN.VALUE = 0., FUN = function(method) {
+  median(x = probit_times$time[probit_times$expr == method]) / 1e3
+})
+data.frame(interface = c("Pointer", "Armadillo"), probability = probabilities,
+           median_us = unname(obj = probit_us))
+```
+
+    ##   interface probability median_us
+    ## 1   Pointer   0.3831903     8.984
+    ## 2 Armadillo   0.3831903     9.114
+
+The measured difference between the medians (Armadillo minus pointer)
+was 0.13 µs per integral over 144 quadrature points.
+
+The two interfaces use identical quadrature points at each order, so
+their errors coincide. The horizontal separation shows the timing
+difference. The points cover orders 1, 2, 3, 4, 6, 8, 10 and 12. Each
+median uses 501 calls in randomized interface order. Errors within one
+relative machine epsilon of the analytic probability appear at the plot
+floor.
+
+<img src="man/figures/README-probit-speed-and-error-1.png" alt="Absolute probit probability error versus median runtime across tensor orders. The pointer and Armadillo curves nearly overlap."  />
 
 ## Try a built-in integrand from R
 

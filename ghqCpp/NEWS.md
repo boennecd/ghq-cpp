@@ -9,6 +9,8 @@
 - Mixed multinomial logit gradient evaluation now processes adjacent points
   together and reuses the output buffer.
 
+- Benchmark mixed-logit gradients at a fixed accuracy and compare the pointer
+  and Armadillo interfaces on the same mixed-probit integral in the vignette.
 - Add checked Armadillo functions for existing quadrature problems. Derive from
   `arma_problem` to define callbacks that take read-only Armadillo views and
   return their results.

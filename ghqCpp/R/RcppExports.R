@@ -78,3 +78,20 @@ mixed_mult_logit_n_probit_term <- function(eta, which_category, s, eta_probit, S
     .Call(`_ghqCpp_mixed_mult_logit_n_probit_term`, eta, which_category, s, eta_probit, Sigma, z, weights, nodes, target_size, use_adaptive)
 }
 
+#' Integrate a Mixed Probit Probability
+#'
+#' Compare the pointer and Armadillo interfaces on the same probit kernel.
+#' Fixed tensor quadrature approximates the expectation of
+#' \eqn{\Phi((\eta + z^T U)/s)} for a standard normal vector \eqn{U}.
+#' @param s Positive finite scale.
+#' @param eta Finite scalar offset.
+#' @param z Finite vector of random-effect coefficients.
+#' @param nodes,weights Hermite nodes and weights for \eqn{\exp(-x^2)}.
+#' @param use_armadillo Use the checked Armadillo quadrature and callback
+#'   interfaces if TRUE. Use the pointer interfaces if FALSE.
+#' @return A scalar probability.
+#' @export
+mixed_probit_example <- function(s, eta, z, nodes, weights, use_armadillo) {
+    .Call(`_ghqCpp_mixed_probit_example`, s, eta, z, nodes, weights, use_armadillo)
+}
+
