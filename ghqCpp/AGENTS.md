@@ -9,12 +9,23 @@
   standard error small. Estimate the quadrature error with a finer rule.
   Set the tolerance to the quadrature error plus a stated multiple of the
   Monte Carlo standard error. Check that the quadrature error is small.
+- Sweep quadrature levels for every built-in integrand and the logit–probit
+  product. Check values and gradients separately, with and without adaptation.
+  Use a finer reference and record its discrepancy on refinement.
 - Edit `vignettes/ghqCpp.Rmd` to change the README. From the package root,
   run `Rscript tools/render-readme.R` to regenerate the README.
 - In vignette examples, explain a choice of sample values only when it
   helps readers use the interface or interpret the result.
 - List vignette `Rcpp::sourceCpp()` dependencies in `Suggests` if they
   appear only in `LinkingTo`. The vignette rebuild needs them at run time.
+
+## Thread safety
+
+- Keep the C++ core safe for concurrent calls, including calls from OpenMP
+  workers. Give each worker its own mutable quadrature workspace.
+- Share prepared grids as immutable data. Synchronize lookup, publication,
+  and eviction in shared mutable caches. Keep a grid alive until every
+  worker using it finishes.
 
 ## C++ and R boundary
 

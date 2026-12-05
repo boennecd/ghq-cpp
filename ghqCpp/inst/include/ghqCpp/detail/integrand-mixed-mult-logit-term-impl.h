@@ -20,81 +20,58 @@ template<bool comp_grad>
 void mixed_mult_logit_term<comp_grad>::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
-  if constexpr (comp_grad){
-    double * const __restrict__ point{mem.get(n_vars())};
-    double * const terms{mem.get(2 * eta.n_cols + eta.n_cols * eta.n_rows)},
-           * const denoms{terms + eta.n_cols},
-           * const lps{denoms + eta.n_cols};
+  size_t const columns = eta.n_cols * n_vars();
+  double * const denoms = mem.get(n_points * eta.n_cols);
+  // For gradients each exponential already occupies its final output column.
+  double * const lps = comp_grad ? outs + n_points : mem.get(n_points * columns);
 
-    // do the computations point by point
-    for(size_t j = 0; j < n_points; ++j){
-      // copy the random effect
-      for(size_t i = 0; i < n_vars(); ++i)
-        point[i] = points[j + i * n_points];
+  double const * eta_ptr{eta.memptr()};
+  for(size_t k = 0; k < eta.n_cols; ++k)
+    for(size_t i = 0; i < n_vars(); ++i)
+      for(size_t j = 0; j < n_points; ++j)
+        lps[j + i * n_points + k * n_points * n_vars()] =
+          eta_ptr[i + k * n_vars()] + points[j + i * n_points];
 
-      // compute the integrand
-      outs[j] = 1;
-      for(arma::uword k = 0; k < eta.n_cols; ++k){
-        size_t const offset = k * n_vars();
-        denoms[k] = 1;
-        double const * eta_k{eta.colptr(k)};
-        for(size_t i = 0; i < n_vars(); ++i, ++eta_k){
-          lps[i + offset] = std::exp(*eta_k + point[i]);
-          denoms[k] += lps[i + offset];
-        }
+  std::for_each(lps, lps + eta.n_cols * n_vars() * n_points,
+                [](double &x) { x = std::exp(x); });
 
-        double const numerator
-          {which_category[k] < 1 ? 1 : lps[which_category[k] - 1 + offset]};
-        terms[k] = numerator / denoms[k];
-        outs[j] *= terms[k];
-      }
+  std::fill(denoms, denoms + n_points * eta.n_cols, 1);
+  for(size_t k = 0; k < eta.n_cols; ++k)
+    for(size_t i = 0; i < n_vars(); ++i)
+      for(size_t j = 0; j < n_points; ++j)
+        denoms[j + k * n_points] +=
+          lps[j + i * n_points + k * n_points * n_vars()];
 
-      // compute the gradient
-      double * d_eta_j{outs + j + n_points};
-      for(arma::uword k = 0; k < eta.n_cols; ++k)
-        for(size_t i = 0; i < n_vars(); ++i, d_eta_j += n_points){
-          *d_eta_j = i + 1 == which_category[k]
-            ? (denoms[k] - lps[i + k * n_vars()])
-            : -lps[i + k * n_vars()];
-          *d_eta_j *= outs[j] / denoms[k];
-        }
+  std::fill(outs, outs + n_points, 1);
+  for(size_t k = 0; k < eta.n_cols; ++k){
+    if(which_category[k] < 1){
+      for(size_t j = 0; j < n_points; ++j)
+        outs[j] *= 1 / denoms[j + k * n_points];
+
+    } else {
+      size_t const offset_case =
+        (which_category[k] - 1) * n_points;
+      for(size_t j = 0; j < n_points; ++j)
+        outs[j] *=
+          lps[j + offset_case + k * n_points * n_vars()] /
+            denoms[j + k * n_points];
     }
-
-  } else {
-    double * const __restrict__ denoms
-      {mem.get((1 + n_vars()) * n_points * eta.n_cols)},
-           * const __restrict__ lps{denoms + n_points * eta.n_cols};
-
-    double const * eta_ptr{eta.memptr()};
-    for(size_t k = 0; k < eta.n_cols; ++k)
-      for(size_t i = 0; i < n_vars(); ++i)
-        for(size_t j = 0; j < n_points; ++j)
-          lps[j + i * n_points + k * n_points * n_vars()] =
-            eta_ptr[i + k * n_vars()] + points[j + i * n_points];
-
-    std::for_each(lps, lps + eta.n_cols * n_vars() * n_points,
-                  [](double &x) { x = std::exp(x); });
-
-    std::fill(denoms, denoms + n_points * eta.n_cols, 1);
-    for(size_t k = 0; k < eta.n_cols; ++k)
-      for(size_t i = 0; i < n_vars(); ++i)
-        for(size_t j = 0; j < n_points; ++j)
-          denoms[j + k * n_points] +=
-            lps[j + i * n_points + k * n_points * n_vars()];
-
-    std::fill(outs, outs + n_points, 1);
-    for(size_t k = 0; k < eta.n_cols; ++k){
-      if(which_category[k] < 1){
-        for(size_t j = 0; j < n_points; ++j)
-          outs[j] *= 1 / denoms[j + k * n_points];
-
-      } else {
-        size_t const offset_case =
-          (which_category[k] - 1) * n_points;
-        for(size_t j = 0; j < n_points; ++j)
-          outs[j] *=
-            lps[j + offset_case + k * n_points * n_vars()] /
-              denoms[j + k * n_points];
+  }
+  if constexpr(comp_grad) {
+    double * const scale = mem.get(n_points);
+    for(size_t k = 0; k < eta.n_cols; ++k) {
+      auto const denom = denoms + k * n_points;
+      for(size_t j = 0; j < n_points; ++j)
+        scale[j] = outs[j] / denom[j];
+      for(size_t i = 0; i < n_vars(); ++i) {
+        auto grad = lps + (i + k * n_vars()) * n_points;
+        if(i + 1 == which_category[k]) {
+          for(size_t j = 0; j < n_points; ++j)
+            grad[j] = (denom[j] - grad[j]) * scale[j];
+        } else {
+          for(size_t j = 0; j < n_points; ++j)
+            grad[j] = -grad[j] * scale[j];
+        }
       }
     }
   }

@@ -1,4 +1,4 @@
-#include <ghqCpp/ghq-armadillo.h>
+#include <ghqCpp/rcpp-rule.h>
 #include <ghqCpp/derivative-check.h>
 #include <testthat.h>
 
@@ -179,6 +179,19 @@ context("Armadillo quadrature interface") {
 }
 
 context("Armadillo dimension limits") {
+  test_that("R rules borrow list-owned buffers and check tensor dimensions") {
+    gaussian_problem problem;
+    simple_mem_stack<double> mem;
+    Rcpp::List const rule = Rcpp::List::create(
+      Rcpp::_["x"] = Rcpp::NumericVector::create(0.),
+      Rcpp::_["w"] = Rcpp::NumericVector::create(std::sqrt(arma::datum::pi)));
+    Rcpp::List const invalid = Rcpp::List::create(
+      rule);
+    CATCH_REQUIRE_THROWS_AS(integrate_r_rule(invalid, problem, mem), std::invalid_argument);
+    problem.variable_count = 513;
+    CATCH_REQUIRE_THROWS_AS(integrate_r_rule(rule, problem, mem), std::invalid_argument);
+  }
+
   test_that("quadrature checks batch shapes before allocating") {
     if constexpr(sizeof(arma::uword) == 4 && sizeof(size_t) > 4)
       CATCH_REQUIRE_THROWS_AS(

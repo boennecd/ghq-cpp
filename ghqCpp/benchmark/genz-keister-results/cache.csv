@@ -1,0 +1,17 @@
+"threads","method","alternate","ns"
+1,"hoisted",FALSE,0.27301
+2,"hoisted",FALSE,0.141665
+1,"private",FALSE,9.00346
+2,"private",FALSE,4.449805
+1,"mutex",FALSE,20.98372
+2,"mutex",FALSE,62.730415
+1,"hybrid",FALSE,19.13994
+2,"hybrid",FALSE,39.968315
+1,"hoisted",TRUE,0.81442
+2,"hoisted",TRUE,0.410465
+1,"private",TRUE,8.97402
+2,"private",TRUE,4.654665
+1,"mutex",TRUE,20.67425
+2,"mutex",TRUE,65.803195
+1,"hybrid",TRUE,19.08616
+2,"hybrid",TRUE,50.596035
