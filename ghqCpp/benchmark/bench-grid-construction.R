@@ -1,6 +1,7 @@
 # Run separately against each installed package and pass an output CSV path.
 args <- commandArgs(trailingOnly = TRUE)
 stopifnot(length(x = args) == 1L)
+dir.create(dirname(args[[1L]]), recursive = TRUE, showWarnings = FALSE)
 Rcpp::sourceCpp(code = '
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T

@@ -261,8 +261,7 @@ from 1 through 16 against a finer tensor reference. At level 8 the
 sparse rule uses 381 points. The tensor rule uses 512. Reusing the
 sparse grid reduces runtime, but gives the same estimate. For absolute
 error below $10^{-9}$, only the tensor rule met the target on this
-fixture. See the [Poisson
-benchmark](https://github.com/boennecd/ghq-cpp/blob/genz-keister/ghqCpp/benchmark/genz-keister-results/README.md#vignette-poisson-cluster).
+fixture. See the [Poisson benchmark](benchmark/README.md).
 
 ## Compare mixed logit at a fixed gradient accuracy
 
@@ -348,14 +347,14 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08   809.151
-    ## 2 Genz–Keister              7   2033       4.850810e-08   208.489
+    ## 1       Tensor              6   7776       9.992947e-08   822.690
+    ## 2 Genz–Keister              7   2033       4.850810e-08   209.671
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
 per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.9
 times as fast in this run. The [five-model
-benchmark](https://github.com/boennecd/ghq-cpp/blob/genz-keister/ghqCpp/benchmark/grid-construction-results/README.md#runtime-at-matched-error)
-also compares other orders and includes grid construction.
+benchmark](benchmark/README.md) also compares other orders and includes
+grid construction.
 
 The plot follows both adaptive rules from 1 through 9 nodes per
 dimension or sparse-grid levels. The dotted line marks the gradient
@@ -468,14 +467,12 @@ integral:
 $$E\!\left[\Phi\!\left(\frac{\eta+z^T U}{s}\right)\right]
 = \Phi\!\left(\frac{\eta}{\sqrt{s^2+z^Tz}}\right).$$
 
-The [C++
-example](https://github.com/boennecd/ghq-cpp/blob/genz-keister/ghqCpp/src/probit-example.cpp)
-uses the same probit kernel and fixed tensor grid through two
-interfaces. The pointer callback writes into the supplied output buffer.
-The Armadillo callback returns an owning matrix. The wrapper checks its
-dimensions and copies it into that buffer. Both timings include the R
-call and the full integral. Compare medians on your machine, especially
-for small batches.
+The [C++ example](src/probit-example.cpp) uses the same probit kernel
+and fixed tensor grid through two interfaces. The pointer callback
+writes into the supplied output buffer. The Armadillo callback returns
+an owning matrix. The wrapper checks its dimensions and copies it into
+that buffer. Both timings include the R call and the full integral.
+Compare medians on your machine, especially for small batches.
 
 ``` r
 z_probit <- c(0.35, -0.5)
@@ -497,11 +494,11 @@ data.frame(interface = c("Pointer", "Armadillo"), probability = probabilities,
 ```
 
     ##   interface probability median_us
-    ## 1   Pointer   0.3831903     8.984
-    ## 2 Armadillo   0.3831903     9.114
+    ## 1   Pointer   0.3831903     8.903
+    ## 2 Armadillo   0.3831903     9.073
 
 The measured difference between the medians (Armadillo minus pointer)
-was 0.13 µs per integral over 144 quadrature points.
+was 0.17 µs per integral over 144 quadrature points.
 
 The two interfaces use identical quadrature points at each order, so
 their errors coincide. The horizontal separation shows the timing

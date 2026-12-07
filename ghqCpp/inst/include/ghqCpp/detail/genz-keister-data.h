@@ -2,7 +2,7 @@
 #define GHQCPP_DETAIL_GENZ_KEISTER_DATA_H
 
 // Genz & Keister (1996), doi:10.1016/0377-0427(95)00232-4.
-// Independently computed nodes and weights for the nested GK16 rules.
+// Nodes and weights computed independently for the nested subsets in Table 3.4 (left).
 // Nonnegative abscissae in order of introduction, for exp(-x*x).
 namespace ghqCpp::detail {
 inline constexpr double gk_abscissae[] = {

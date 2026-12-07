@@ -1,6 +1,6 @@
 # A fixed level and a request stream that revisits both fixture dimensions.
 args <- commandArgs(trailingOnly = TRUE)
-out <- if (length(x = args)) args[[1L]] else tempdir()
+out <- if (length(x = args)) args[[1L]] else "benchmark/results"
 dir.create(path = out, recursive = TRUE, showWarnings = FALSE)
 source(file = "benchmark/mixed-logit-fixtures.R", local = TRUE)
 Rcpp::sourceCpp(file = "benchmark/bench-changing-dimension.cpp")

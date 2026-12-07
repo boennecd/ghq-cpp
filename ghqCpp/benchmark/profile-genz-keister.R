@@ -1,6 +1,6 @@
 # Run from the package root. Pass an output directory as the first argument.
 args <- commandArgs(trailingOnly = TRUE)
-out <- if (length(x = args)) args[[1L]] else tempdir()
+out <- if (length(x = args)) args[[1L]] else "benchmark/results"
 dir.create(path = out, recursive = TRUE, showWarnings = FALSE)
 source(file = "benchmark/mixed-logit-fixtures.R", local = TRUE)
 Rcpp::sourceCpp(file = "benchmark/profile-genz-keister.cpp")
@@ -16,7 +16,7 @@ for (case in cases) {
   for (name in c("logit", "probit", "survival", "logit_probit")) {
     data <- profile_integrand(name = name, eta = case$eta, Sigma = case$Sigma,
       categories = case$categories, levels = levels[1:12], coarse = levels[[reference[1L]]],
-      fine = levels[[reference[2L]]], orders = c(3L, 5L, 7L, 9L, 12L), repeats = 31L)
+      fine = levels[[reference[2L]]], orders = seq_len(12L), repeats = 31L)
     summary <- aggregate(x = data[c("us", "points", "value_error", "gradient_error",
                                      "value_ref_gap", "gradient_ref_gap")],
                          by = data[c("level", "stage")], FUN = median)

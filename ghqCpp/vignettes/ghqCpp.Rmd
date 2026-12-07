@@ -8,6 +8,10 @@ vignette: >
 ---
 
 ```{r readme-figures, include = FALSE, purl = FALSE}
+package_file <- function(path) {
+  if (knitr::pandoc_to(fmt = "gfm")) return(path)
+  paste0("https://github.com/boennecd/ghq-cpp/blob/HEAD/ghqCpp/", path)
+}
 if (knitr::pandoc_to(fmt = "gfm")) {
   knitr::opts_knit$set(base.dir = normalizePath(path = "..", mustWork = TRUE))
   knitr::opts_chunk$set(fig.path = "man/figures/README-")
@@ -284,7 +288,7 @@ A separate benchmark checks every level from 1 through 16 against a finer
 tensor reference. At level 8 the sparse rule uses 381 points. The tensor
 rule uses 512. Reusing the sparse grid reduces runtime, but gives the same
 estimate. For absolute error below $10^{-9}$, only the tensor rule met the
-target on this fixture. See the [Poisson benchmark](https://github.com/boennecd/ghq-cpp/blob/genz-keister/ghqCpp/benchmark/genz-keister-results/README.md#vignette-poisson-cluster).
+target on this fixture. See the [Poisson benchmark](`r package_file("benchmark/README.md")`).
 
 ## Compare mixed logit at a fixed gradient accuracy
 
@@ -372,7 +376,7 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 Both rules meet the gradient target. Genz–Keister visits 2,033 points per
 call and tensor visits `r format(order^nrow(offsets), big.mark = ",")`. At this accuracy, Genz–Keister was
 `r round(x = logit_us[[1L]] / logit_us[[2L]], digits = 1L)` times as fast
-in this run. The [five-model benchmark](https://github.com/boennecd/ghq-cpp/blob/genz-keister/ghqCpp/benchmark/grid-construction-results/README.md#runtime-at-matched-error)
+in this run. The [five-model benchmark](`r package_file("benchmark/README.md")`)
 also compares other orders and includes grid construction.
 
 The plot follows both adaptive rules from 1 through 9 nodes per dimension
@@ -496,7 +500,7 @@ E\!\left[\Phi\!\left(\frac{\eta+z^T U}{s}\right)\right]
 = \Phi\!\left(\frac{\eta}{\sqrt{s^2+z^Tz}}\right).
 $$
 
-The [C++ example](https://github.com/boennecd/ghq-cpp/blob/genz-keister/ghqCpp/src/probit-example.cpp)
+The [C++ example](`r package_file("src/probit-example.cpp")`)
 uses the same probit kernel and fixed tensor grid through two interfaces.
 The pointer callback writes into the supplied output buffer. The Armadillo
 callback returns an owning matrix. The wrapper checks its dimensions and

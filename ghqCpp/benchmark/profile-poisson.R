@@ -27,7 +27,7 @@ Rcpp::DataFrame profile_poisson(arma::vec y, arma::vec eta, arma::mat Z, arma::m
 
 if (sys.nframe() == 0L) {
   args <- commandArgs(trailingOnly = TRUE)
-  out <- if (length(x = args)) args[[1L]] else tempdir()
+  out <- if (length(x = args)) args[[1L]] else "benchmark/results"
   dir.create(path = out, recursive = TRUE, showWarnings = FALSE)
   write.csv(x = profile_poisson_case(), file = file.path(out, "poisson.csv"), row.names = FALSE)
 }
