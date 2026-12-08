@@ -10,7 +10,7 @@ vignette: >
 ```{r readme-figures, include = FALSE, purl = FALSE}
 package_file <- function(path) {
   if (knitr::pandoc_to(fmt = "gfm")) return(path)
-  paste0("https://github.com/boennecd/ghq-cpp/blob/HEAD/ghqCpp/", path)
+  paste0("https://github.com/boennecd/ghq-cpp/blob/b459511978da52562721cf19a84f12ffda5cc05f/ghqCpp/", path)
 }
 if (knitr::pandoc_to(fmt = "gfm")) {
   knitr::opts_knit$set(base.dir = normalizePath(path = "..", mustWork = TRUE))
