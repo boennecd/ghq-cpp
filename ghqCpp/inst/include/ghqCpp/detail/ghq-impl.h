@@ -162,8 +162,10 @@ inline void ghq_fill_fixed
 inline void accumulate_batch(double *res, size_t n_res, double *outs,
                              size_t n_points, double const *points, double const *weights,
                              ghq_problem const &problem, simple_mem_stack<double> &mem) {
-  problem.eval(points, n_points, outs, mem);
-  mem.reset_to_mark();
+  {
+    auto callback_memory = mem.set_mark_raii();
+    problem.eval(points, n_points, outs, mem);
+  }
 
   char const trans{'T'};
   int const i_n_points = n_points, i_n_res = n_res, incxy{1};

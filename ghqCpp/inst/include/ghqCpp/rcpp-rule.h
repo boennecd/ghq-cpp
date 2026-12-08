@@ -10,7 +10,7 @@ namespace ghqCpp {
 inline std::vector<double> integrate_r_rule(Rcpp::List const &input,
                                             ghq_problem const &problem,
                                             simple_mem_stack<double> &mem,
-                                            size_t target_size = 128) {
+                                            size_t target_size = default_batch_size) {
   if(!input.containsElementNamed("x") || !input.containsElementNamed("w"))
     throw std::invalid_argument("Supply a tensor rule with x and w");
   SEXP nodes = input["x"], weights = input["w"];

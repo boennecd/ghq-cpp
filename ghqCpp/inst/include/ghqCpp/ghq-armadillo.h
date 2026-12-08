@@ -136,7 +136,7 @@ inline arma::vec post_process(ghq_problem const &problem,
 /// The problem can have up to 512 variables.
 inline arma::vec ghq(arma::vec const &nodes, arma::vec const &weights,
                      ghq_problem const &problem, simple_mem_stack<double> &mem,
-                     size_t const target_size = 128) {
+                     size_t const target_size = default_batch_size) {
   if(nodes.is_empty() || nodes.n_elem != weights.n_elem)
     throw std::invalid_argument("Supply a nonempty rule with one weight per node");
   auto const n_out = problem.n_out();

@@ -11,6 +11,8 @@
 
 namespace ghqCpp {
 
+inline constexpr size_t default_batch_size = 128;
+
 /**
  * virtual base class for a Gauss-Hermite quadrature problem. It specifies
  * the dimension of the random effects and the number of outputs. The integral
@@ -39,7 +41,9 @@ struct ghq_problem {
   /**
    * n_points x n_vars() points at which to evaluate g is passed in points. The
    * output of evaluating g at each point is then written to n_points x n_out()
-   * matrix outs. The mem object can be used for working memory.
+   * matrix outs. During quadrature, the caller reclaims batch scratch after eval returns.
+   * Callbacks must
+   * preserve enclosing workspace marks and leave their own marks balanced.
    */
   virtual void eval
     (double const *points, size_t const n_points, double * __restrict__ outs,
@@ -88,17 +92,18 @@ struct ghq_data {
  * integrands to simultaneously process. However, at least the number of
  * quadrature nodes is simultaneously processed.
  *
- * The res pointer needs to have enough memory for problem.n_out().
+ * The result buffer must hold problem.n_out() values and be disjoint from
+ * the integration inputs.
  */
 inline void ghq
   (double * __restrict__ res, ghq_data const &ghq_data_in,
    ghq_problem const &problem, simple_mem_stack<double> &mem,
-   size_t const target_size = 128);
+   size_t const target_size = default_batch_size);
 
 /// overload where the user does not pre-allocated memory
 inline std::vector<double> ghq
   (ghq_data const &ghq_data_in, ghq_problem const &problem,
-   simple_mem_stack<double> &mem, size_t const target_size = 128){
+   simple_mem_stack<double> &mem, size_t const target_size = default_batch_size){
   std::vector<double> out(problem.n_out());
   ghq(out.data(), ghq_data_in, problem, mem, target_size);
   return out;

@@ -46,7 +46,7 @@ double mixed_probit_example(double s, double eta, arma::vec const &z,
   if(use_armadillo)
     return ghqCpp::ghq(nodes, weights, arma_probit(term), mem)[0];
 
-  ghqCpp::detail::check_tensor_dimensions(nodes.n_elem, term.n_vars(), term.n_out(), 128);
+  ghqCpp::detail::check_tensor_dimensions(nodes.n_elem, term.n_vars(), term.n_out(), ghqCpp::default_batch_size);
   ghqCpp::ghq_data const rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
   double probability;
   ghqCpp::ghq(&probability, rule, term, mem);

@@ -15,13 +15,29 @@ using grid_handle = std::shared_ptr<const genz_keister_grid>;
 
 class gk_cache {
   struct entry { grid_handle grid; size_t bytes; };
+  // Shared ownership of one immutable grid and its charge against the budget.
+
   std::map<grid_key, entry> entries;
+  // Retained grids indexed by dimension, level and batch size.
+
   std::deque<grid_key> fifo;
+  // Insertion order, with the next eviction at the front.
+
   std::mutex mutex;
+  // Protects the index, eviction queue, accounting and clear counter.
+
   const size_t limit;
+  // Maximum charged bytes retained by this cache.
+
   size_t used = 0;
+  // Sum of the charges of all retained entries.
+
   std::atomic<size_t> generation{0};
+  // Evictions and clears advance the epoch checked by worker-local weak handles.
+
   size_t clears = 0;
+  // Detects a clear during construction so an older miss cannot repopulate the cache.
+
 
 public:
   struct local_hits {
@@ -94,6 +110,7 @@ public:
     decltype(fifo) order;
     {
       std::lock_guard<std::mutex> lock(mutex);
+      // Detach under the lock. The old containers release their owners after unlocking.
       retired.swap(entries);
       order.swap(fifo);
       used = 0;
@@ -111,7 +128,7 @@ inline gk_cache &shared_gk_cache() {
 
 /// Acquire a shared, immutable grid. Worker-local hits bypass the map mutex.
 inline std::shared_ptr<const genz_keister_grid>
-cached_genz_keister(size_t dim, size_t level, size_t target_size = 128) {
+cached_genz_keister(size_t dim, size_t level, size_t target_size = default_batch_size) {
   static thread_local detail::gk_cache::local_hits local;
   return detail::shared_gk_cache().get({dim, level, target_size}, &local);
 }

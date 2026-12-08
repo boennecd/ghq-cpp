@@ -224,6 +224,35 @@ reference_check <- cluster_likelihood(
 stopifnot(abs(x = reference - reference_check) < 1e-12)
 ```
 
+Check the likelihood independently by drawing the random effects
+directly and averaging the conditional Poisson probabilities. Batch
+means give a Monte Carlo standard error and keep the memory requirement
+small.
+
+``` r
+set.seed(317)
+L <- chol(Sigma)
+batch_means <- replicate(100L, {
+  u <- matrix(rnorm(20000L * ncol(Z)), ncol = ncol(Z)) %*% L
+  lambda <- exp(sweep(u %*% t(Z), 2L, eta, "+"))
+  log_prob <- vapply(seq_along(y), function(j)
+    dpois(y[j], lambda[, j], log = TRUE), numeric(nrow(u)))
+  mean(exp(rowSums(log_prob)))
+})
+estimate <- mean(batch_means)
+mc_se <- sd(batch_means) / sqrt(length(batch_means))
+data.frame(reference, refinement_gap = abs(reference - reference_check),
+           monte_carlo = estimate, mc_se, difference_in_se = (estimate - reference) / mc_se)
+```
+
+    ##     reference refinement_gap monte_carlo        mc_se difference_in_se
+    ## 1 0.003905018   2.602085e-17 0.003903462 3.130707e-06       -0.4970456
+
+The two million independent draws check the scale of the reference. The
+Monte Carlo uncertainty exceeds the differences between the most
+accurate rules. The plot therefore uses the refined tensor reference and
+reports its discrepancy on refinement.
+
 `microbenchmark` reports elapsed time per call. Each point shows the
 median of ten calls. Timing includes the R call, covariance setup, grid
 traversal, and mode finding for adaptive quadrature. The Genz–Keister
@@ -347,8 +376,8 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08   822.690
-    ## 2 Genz–Keister              7   2033       4.850810e-08   209.671
+    ## 1       Tensor              6   7776       9.992947e-08   819.105
+    ## 2 Genz–Keister              7   2033       4.850810e-08   209.501
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
 per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.9
@@ -459,55 +488,9 @@ covariance matrix. Use `rescale_shift_problem` to also supply a mean
 vector. To use `adaptive_problem`, implement the log integrand, its
 gradient, and its Hessian for the output that determines the adaptation.
 
-## Measure the Armadillo wrapper on a probit integral
-
-For a standard normal vector $U$, the probit probability has a known
-integral:
-
-$$E\!\left[\Phi\!\left(\frac{\eta+z^T U}{s}\right)\right]
-= \Phi\!\left(\frac{\eta}{\sqrt{s^2+z^Tz}}\right).$$
-
-The [C++ example](src/probit-example.cpp) uses the same probit kernel
-and fixed tensor grid through two interfaces. The pointer callback
-writes into the supplied output buffer. The Armadillo callback returns
-an owning matrix. The wrapper checks its dimensions and copies it into
-that buffer. Both timings include the R call and the full integral.
-Compare medians on your machine, especially for small batches.
-
-``` r
-z_probit <- c(0.35, -0.5)
-probit_rule <- fastGHQuad::gaussHermiteData(n = 12L)
-probit <- function(armadillo, rule = probit_rule) {
-  ghqCpp::mixed_probit_example(s = 1.2, eta = -0.4, z = z_probit,
-    nodes = rule$x, weights = rule$w, use_armadillo = armadillo)
-}
-exact <- pnorm(q = -0.4 / sqrt(x = 1.2^2 + sum(z_probit^2)))
-probabilities <- c(probit(armadillo = FALSE), probit(armadillo = TRUE))
-stopifnot(max(abs(x = probabilities - exact)) < 1e-11)
-probit_times <- microbenchmark::microbenchmark(
-  pointer = probit(armadillo = FALSE), armadillo = probit(armadillo = TRUE), times = 501L)
-probit_us <- vapply(X = c("pointer", "armadillo"), FUN.VALUE = 0., FUN = function(method) {
-  median(x = probit_times$time[probit_times$expr == method]) / 1e3
-})
-data.frame(interface = c("Pointer", "Armadillo"), probability = probabilities,
-           median_us = unname(obj = probit_us))
-```
-
-    ##   interface probability median_us
-    ## 1   Pointer   0.3831903     8.903
-    ## 2 Armadillo   0.3831903     9.073
-
-The measured difference between the medians (Armadillo minus pointer)
-was 0.17 µs per integral over 144 quadrature points.
-
-The two interfaces use identical quadrature points at each order, so
-their errors coincide. The horizontal separation shows the timing
-difference. The points cover orders 1, 2, 3, 4, 6, 8, 10 and 12. Each
-median uses 501 calls in randomized interface order. Errors within one
-relative machine epsilon of the analytic probability appear at the plot
-floor.
-
-<img src="man/figures/README-probit-speed-and-error-1.png" alt="Absolute probit probability error versus median runtime across tensor orders. The pointer and Armadillo curves nearly overlap."  />
+For the [mixed-probit example](src/probit-example.cpp), the checked
+Armadillo interface added about 0.13 µs to a 9 µs integral in a
+144-point tensor benchmark. Both interfaces evaluated the same kernel.
 
 ## Try a built-in integrand from R
 

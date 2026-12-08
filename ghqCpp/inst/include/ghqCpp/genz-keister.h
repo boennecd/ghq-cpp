@@ -21,7 +21,8 @@ inline void check_sparse_batch(size_t dim, size_t outputs, size_t target_size) {
 
 
 class genz_keister_grid;
-inline void ghq(double *res, genz_keister_grid const &grid, ghq_problem const &problem,
+/// Write n_out() values to a result buffer disjoint from the integration inputs.
+inline void ghq(double * __restrict__ res, genz_keister_grid const &grid, ghq_problem const &problem,
                 simple_mem_stack<double> &mem);
 
 /// Owns the standardized nodes and signed weights for repeated integrations.
@@ -38,7 +39,7 @@ public:
     return sizeof(*this) + (points.capacity() + weights.capacity()) * sizeof(double);
   }
 
-  friend void ghq(double *res, genz_keister_grid const &grid,
+  friend void ghq(double * __restrict__ res, genz_keister_grid const &grid,
                   ghq_problem const &problem, simple_mem_stack<double> &mem) {
     if(problem.n_vars() != grid.dimension)
       throw std::invalid_argument("Genz-Keister grid dimension differs from the problem");
@@ -52,6 +53,7 @@ public:
     std::fill_n(res, outputs, 0.);
     for(size_t start = 0; start < grid.n_points();) {
       size_t const n = std::min(capacity, grid.n_points() - start);
+      // Each batch directly views the next contiguous block of stored coordinates.
       detail::accumulate_batch(res, outputs, outs, n, grid.points.data() + start * grid.dimension,
                                grid.weights.data() + start, problem, mem);
       start += n;
@@ -69,8 +71,9 @@ inline std::vector<double> ghq(genz_keister_grid const &grid, ghq_problem const 
 
 
 /// Construct the nested normal-weight Smolyak rule of level 1..16.
-/// The result owns its grid and integrates through the usual ghq() overload.
-inline genz_keister_grid genz_keister(size_t dim, size_t level, size_t target_size = 128) {
+/// The returned grid owns its standard-normal nodes and signed weights.
+/// Pass it to ghq() to integrate another problem of the same dimension.
+inline genz_keister_grid genz_keister(size_t dim, size_t level, size_t target_size = default_batch_size) {
   detail::check_sparse_batch(dim, 1, target_size);
   if(level == 0 || level > 16)
     throw std::invalid_argument("Genz-Keister levels must be in 1 through 16");

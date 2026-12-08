@@ -62,5 +62,5 @@ effects and settings 1 through 12. Poisson uses levels 1 through 16.
 | What overhead do the pointer and Armadillo interfaces add for small kernels? | `Rscript benchmark/bench-armadillo.R` |
 | How does the Poisson example behave over all 16 levels? | `Rscript benchmark/profile-poisson.R` |
 
-The package vignette includes runtime–error plots for Poisson, adaptive mixed
-logit and the pointer versus Armadillo probit example.
+The package vignette includes runtime–error plots for Poisson and adaptive mixed
+logit, and an independent Monte Carlo check of the Poisson likelihood.

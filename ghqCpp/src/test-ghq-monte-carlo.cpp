@@ -195,6 +195,29 @@ context("Tensor quadrature workspace") {
 }
 
 context("Nested Genz-Keister quadrature") {
+  test_that("the level-two grid in two dimensions is a five-point cross") {
+    struct cross : ghqCpp::ghq_problem {
+      size_t n_vars() const override { return 2; }
+      size_t n_out() const override { return 5; }
+      void eval(double const *x, size_t n, double *out,
+                ghqCpp::simple_mem_stack<double> &) const override {
+        double const a = std::sqrt(3.);
+        double const xs[] = {0, a, -a, 0, 0}, ys[] = {0, 0, 0, a, -a};
+        for(size_t j = 0; j < 5; ++j)
+          for(size_t i = 0; i < n; ++i)
+            out[i + n*j] = std::abs(x[i] - xs[j]) < 1e-14 &&
+                           std::abs(x[n+i] - ys[j]) < 1e-14;
+      }
+    } problem;
+    ghqCpp::simple_mem_stack<double> mem;
+    auto grid = ghqCpp::genz_keister(2, 2);
+    expect_true(grid.n_points() == 5);
+    auto mass = ghqCpp::ghq(grid, problem, mem);
+    expect_true(std::abs(mass[0] - 1./3) < 1e-14);
+    for(size_t i = 1; i < 5; ++i)
+      expect_true(std::abs(mass[i] - 1./6) < 1e-14);
+  }
+
   test_that("all sign variants keep their coordinates and weights across batch boundaries") {
     struct signs : ghqCpp::ghq_problem {
       size_t n_vars() const override { return 5; }
