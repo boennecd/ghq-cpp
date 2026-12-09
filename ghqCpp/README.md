@@ -488,9 +488,9 @@ covariance matrix. Use `rescale_shift_problem` to also supply a mean
 vector. To use `adaptive_problem`, implement the log integrand, its
 gradient, and its Hessian for the output that determines the adaptation.
 
-For the [mixed-probit example](src/probit-example.cpp), the checked
-Armadillo interface added about 0.13 µs to a 9 µs integral in a
-144-point tensor benchmark. Both interfaces evaluated the same kernel.
+For the [mixed-probit example](src/probit-example.cpp),
+the checked Armadillo interface took about 1.4% longer than the pointer
+interface when both evaluated the same kernel on a 144-point tensor grid.
 
 ## Try a built-in integrand from R
 
