@@ -1,7 +1,7 @@
 #ifndef QUADLIK_INTEGRAND_PROBIT_TERM_H
 #define QUADLIK_INTEGRAND_PROBIT_TERM_H
 
-#include "ghq.h"
+#include "quadrature.h"
 
 namespace quadLik {
 
@@ -15,7 +15,7 @@ namespace quadLik {
  * the scalar s and the vector z.
  */
 template<bool comp_grad = false>
-class mixed_probit_term final : public ghq_problem {
+class mixed_probit_term final : public quadrature_problem {
   double const s, eta;
   arma::vec const &z;
 

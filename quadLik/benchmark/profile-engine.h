@@ -15,18 +15,18 @@ void observe(void const *x, void const *w) {
   asm volatile("" : : "g"(x), "g"(w) : "memory");
 }
 
-ghq_data view(Rcpp::List rule) {
+hermite_rule_view view(Rcpp::List rule) {
   SEXP x = rule["x"], w = rule["w"];
   if(TYPEOF(x) != REALSXP || TYPEOF(w) != REALSXP || XLENGTH(x) != XLENGTH(w))
     Rcpp::stop("Expected equal-length double vectors");
   return {REAL(x), REAL(w), static_cast<size_t>(XLENGTH(x))};
 }
 
-Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &levels,
-                        ghq_data coarse, ghq_data fine, Rcpp::IntegerVector orders, int repeats) {
+Rcpp::DataFrame profile(quadrature_problem const &model, std::vector<hermite_rule_view> const &levels,
+                        hermite_rule_view coarse, hermite_rule_view fine, Rcpp::IntegerVector orders, int repeats) {
   simple_mem_stack<double> mem;
   adaptive_problem adapted(model, mem);
-  auto const reference = ghq(fine, adapted, mem), check = ghq(coarse, adapted, mem);
+  auto const reference = integrate(fine, adapted, mem), check = integrate(coarse, adapted, mem);
   auto error = [&](std::vector<double> const &value, size_t begin, size_t end) {
     double largest = 0;
     for(size_t j = begin; j < end; ++j) {
@@ -42,8 +42,8 @@ Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &l
     if(k < 1 || static_cast<size_t>(k) > levels.size()) Rcpp::stop("Invalid benchmark level");
     auto tensor = levels[k - 1];
     auto nested = genz_keister(model.n_vars(), k);
-    auto const fixed_check = ghq(nested, model, mem);
-    auto const adapted_check = ghq(nested, adapted, mem);
+    auto const fixed_check = integrate(nested, model, mem);
+    auto const adapted_check = integrate(nested, adapted, mem);
     cached_genz_keister(model.n_vars(), k);
     char const *names[] = {"mode_curvature", "tensor_grid", "nested_build",
                            "tensor_fixed", "tensor_adaptive",
@@ -67,27 +67,27 @@ Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &l
               [](double const *x, double const *w, size_t, double *) { observe(x, w); });
             break;
           case 2: { auto g = genz_keister(model.n_vars(), k); observe(&g, &g); break; }
-          case 3: result = ghq(tensor, model, mem); break;
-          case 4: result = ghq(tensor, adapted, mem); break;
-          case 5: result = ghq(nested, model, mem); break;
-          case 6: result = ghq(nested, adapted, mem); break;
-          case 7: { adaptive_problem fit(model, mem); result = ghq(tensor, fit, mem); break; }
-          case 8: { adaptive_problem fit(model, mem); result = ghq(nested, fit, mem); break; }
+          case 3: result = integrate(tensor, model, mem); break;
+          case 4: result = integrate(tensor, adapted, mem); break;
+          case 5: result = integrate(nested, model, mem); break;
+          case 6: result = integrate(nested, adapted, mem); break;
+          case 7: { adaptive_problem fit(model, mem); result = integrate(tensor, fit, mem); break; }
+          case 8: { adaptive_problem fit(model, mem); result = integrate(nested, fit, mem); break; }
           case 9: {
             adaptive_problem fit(model, mem);
-            result = ghq(genz_keister(model.n_vars(), k), fit, mem);
+            result = integrate(genz_keister(model.n_vars(), k), fit, mem);
             break;
           }
           case 10: case 11: {
             adaptive_problem fit(model, mem);
-            result = ghq(*cached_genz_keister(model.n_vars(), k), fit, mem);
+            result = integrate(*cached_genz_keister(model.n_vars(), k), fit, mem);
             break;
           }
           case 12: case 13:
-            result = ghq(*cached_genz_keister(model.n_vars(), k), model, mem);
+            result = integrate(*cached_genz_keister(model.n_vars(), k), model, mem);
             break;
           case 14:
-            result = ghq(genz_keister(model.n_vars(), k), model, mem);
+            result = integrate(genz_keister(model.n_vars(), k), model, mem);
             break;
         }
         double const time = elapsed(start);

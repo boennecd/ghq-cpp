@@ -1,4 +1,4 @@
-#include <quadLik/ghq-armadillo.h>
+#include <quadLik/quadrature-armadillo.h>
 #include <quadLik/integrand-probit-term.h>
 
 namespace {
@@ -44,11 +44,11 @@ double mixed_probit_example(double s, double eta, arma::vec const &z,
   quadLik::mixed_probit_term<> term(s, eta, z);
   quadLik::simple_mem_stack<double> mem;
   if(use_armadillo)
-    return quadLik::ghq(nodes, weights, arma_probit(term), mem)[0];
+    return quadLik::integrate(nodes, weights, arma_probit(term), mem)[0];
 
   quadLik::detail::check_tensor_dimensions(nodes.n_elem, term.n_vars(), term.n_out(), quadLik::default_batch_size);
-  quadLik::ghq_data const rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
+  quadLik::hermite_rule_view const rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
   double probability;
-  quadLik::ghq(&probability, rule, term, mem);
+  quadLik::integrate(&probability, rule, term, mem);
   return probability;
 }

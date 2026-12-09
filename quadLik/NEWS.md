@@ -1,5 +1,13 @@
 # quadLik 0.1.0
 
+- The package is now `quadLik`. Change `ghqCpp` to `quadLik` in R calls,
+  `LinkingTo`, `Rcpp::depends`, C++ includes, and C++ namespace qualifiers.
+  Recompile downstream packages after updating their sources.
+- Include `<quadLik/quadrature.h>` or `<quadLik/quadrature-armadillo.h>`
+  in place of `ghq.h` or `ghq-armadillo.h`. Use `quadrature_problem` for
+  `ghq_problem`, `integrate()` for `ghq()`, and `hermite_rule_view` for
+  `ghq_data`. Use `check_adaptive_derivatives()` for `check_adaptive_ghq()`.
+
 - Use `genz_keister(dimension, level)` for a reusable nested normal-weight
   quadrature rule. Choose levels 1 through 16 for fixed or adaptive integration.
 - Preparing a Genz–Keister grid now writes sign variants in batches and computes

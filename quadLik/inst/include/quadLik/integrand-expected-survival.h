@@ -1,7 +1,7 @@
 #ifndef QUADLIK_INTEGRAND_EXPECTED_SURVIVAL_H
 #define QUADLIK_INTEGRAND_EXPECTED_SURVIVAL_H
 
-#include "ghq.h"
+#include "quadrature.h"
 
 namespace quadLik {
 
@@ -15,7 +15,7 @@ namespace quadLik {
  * The derivatives are computed w.r.t. the vector eta and the matrix M
  */
 template<bool comp_grad = false>
-class expected_survival_term final : public ghq_problem {
+class expected_survival_term final : public quadrature_problem {
   arma::vec const &eta, &weights;
   arma::mat const &M;
 

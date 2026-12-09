@@ -5,9 +5,10 @@ quadLik
 
 [![R-CMD-check](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml)
 
-quadLik provides C++ headers for fixed and adaptive Gauss-Hermite
-quadrature. Use them to approximate the expectation of an integrand
-under a multivariate normal distribution.
+Compute expectations under multivariate normal distributions using fixed or
+adaptive Gauss–Hermite quadrature. Define your own integrand in C++, choose
+a tensor or Genz–Keister sparse grid, and check the approximation against
+a reference.
 
 ## Install
 
@@ -41,7 +42,7 @@ package build tools for your platform.
 #define USE_FC_LEN_T
 #endif
 
-#include <quadLik/ghq-armadillo.h>
+#include <quadLik/quadrature-armadillo.h>
 #include <quadLik/rcpp-rule.h>
 #include <quadLik/genz-keister.h>
 #include <quadLik/derivative-check.h>
@@ -104,10 +105,10 @@ double poisson_integral(const arma::vec &y, const arma::vec &eta,
   quadLik::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(y, eta, Z);
   const quadLik::rescale_problem<> problem(Sigma, cluster);
-  auto integrate = [&](const quadLik::ghq_problem &model) {
+  auto integrate = [&](const quadLik::quadrature_problem &model) {
     if (rule.containsElementNamed("gk_level")) {
       const auto grid = quadLik::genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
-      return quadLik::ghq(grid, model, workspace)[0];
+      return quadLik::integrate(grid, model, workspace)[0];
     }
     return quadLik::integrate_r_rule(rule, model, workspace)[0];
   };
@@ -125,7 +126,7 @@ bool check_poisson_derivatives(const arma::vec &y, const arma::vec &eta,
   const poisson_cluster cluster(y, eta, Z);
   const quadLik::rescale_problem<> problem(Sigma, cluster);
   const auto result =
-    quadLik::check_adaptive_ghq(problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
+    quadLik::check_adaptive_derivatives(problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
   return result.passed();
 }
 ```
@@ -188,7 +189,7 @@ data.frame(
 
 To evaluate the integrand at specific points, use
 `quadLik::eval(problem, points, workspace)`. The checked functions raise
-`std::invalid_argument` for incompatible dimensions. The checked `ghq()`
+`std::invalid_argument` for incompatible dimensions. The checked `integrate()`
 overload accepts up to 512 variables to limit recursion. Use the pointer
 interface when you need to avoid the wrapper’s allocations and copies.
 
@@ -323,7 +324,7 @@ std::vector<double> logit_example(const arma::mat &eta, const arma::mat &Sigma,
   quadLik::adaptive_problem adapted(model, mem);
   if (rule.containsElementNamed("gk_level")) {
     auto grid = quadLik::cached_genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
-    return quadLik::ghq(*grid, adapted, mem);
+    return quadLik::integrate(*grid, adapted, mem);
   }
   return quadLik::integrate_r_rule(rule, adapted, mem);
 }
@@ -395,8 +396,8 @@ gradients are unresolved.
 
 ## Use the pointer interface
 
-Give `ghq_data` the nodes and weights for the weight function
-$\exp(-x^2)$. Keep the arrays alive while you use the rule. The `ghq()`
+Give `hermite_rule_view` the nodes and weights for the weight function
+$\exp(-x^2)$. Keep the arrays alive while you use the rule. The `integrate()`
 function scales the rule for a standard normal distribution and uses the
 same rule for each dimension.
 
@@ -408,7 +409,7 @@ and curvature.
 #include <quadLik/genz-keister.h>
 
 auto grid = quadLik::genz_keister(problem.n_vars(), 8);
-auto result = quadLik::ghq(grid, problem, workspace);
+auto result = quadLik::integrate(grid, problem, workspace);
 ```
 
 When independent calls need the same grid, use the shared cache. It keys
@@ -420,7 +421,7 @@ mutex. Workers can share the same grid storage.
 #include <quadLik/genz-keister-cache.h>
 
 auto grid = quadLik::cached_genz_keister(problem.n_vars(), 8);
-auto result = quadLik::ghq(*grid, problem, workspace);
+auto result = quadLik::integrate(*grid, problem, workspace);
 quadLik::clear_genz_keister_cache();  // grid remains usable by this caller
 ```
 
@@ -440,12 +441,12 @@ one row per point and one column per variable. Write one column of
 outputs per quantity you want to integrate.
 
 ``` cpp
-#include <quadLik/ghq.h>
+#include <quadLik/quadrature.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
 
-class squared final : public quadLik::ghq_problem {
+class squared final : public quadLik::quadrature_problem {
 public:
   std::size_t n_vars() const override { return 3; }
   std::size_t n_out() const override { return 1; }
@@ -466,10 +467,10 @@ public:
 double second_moment(const arma::vec &nodes, const arma::vec &weights) {
   if (nodes.is_empty() || nodes.n_elem != weights.n_elem)
     throw std::invalid_argument("Supply one weight per node");
-  const quadLik::ghq_data rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
+  const quadLik::hermite_rule_view rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
   quadLik::simple_mem_stack<double> workspace;
 
-  return quadLik::ghq(rule, squared{}, workspace)[0];
+  return quadLik::integrate(rule, squared{}, workspace)[0];
 }
 ```
 

@@ -1,7 +1,7 @@
-#ifndef QUADLIK_GHQ_ARMADILLO_H
-#define QUADLIK_GHQ_ARMADILLO_H
+#ifndef QUADLIK_QUADRATURE_ARMADILLO_H
+#define QUADLIK_QUADRATURE_ARMADILLO_H
 
-#include "ghq.h"
+#include "quadrature.h"
 #include <algorithm>
 #include <cstdint>
 #include <limits>
@@ -25,7 +25,7 @@ inline void check_arma_shape(size_t const rows, size_t const cols) {
     throw std::invalid_argument("The requested dimensions exceed Armadillo limits");
 }
 
-inline void check_eval_dimensions(ghq_problem const &problem,
+inline void check_eval_dimensions(quadrature_problem const &problem,
                                   arma::mat const &points, size_t const n_out) {
   if(points.n_cols != problem.n_vars())
     throw std::invalid_argument("The number of point columns must equal n_vars()");
@@ -77,7 +77,7 @@ inline void check_tensor_dimensions(size_t n_nodes, size_t n_vars, size_t n_out,
     check_ghq_workspace(n_nodes, n_vars, n_out, target_size);
 }
 
-inline void check_point(ghq_problem const &problem, arma::vec const &point) {
+inline void check_point(quadrature_problem const &problem, arma::vec const &point) {
   if(point.n_elem != problem.n_vars())
     throw std::invalid_argument("The point length must equal n_vars()");
 }
@@ -85,7 +85,7 @@ inline void check_point(ghq_problem const &problem, arma::vec const &point) {
 
 /// Evaluate one point per row. The result has one column per output.
 /// The checked functions pass input buffers directly and allocate results.
-inline arma::mat eval(ghq_problem const &problem, arma::mat const &points,
+inline arma::mat eval(quadrature_problem const &problem, arma::mat const &points,
                       simple_mem_stack<double> &mem) {
   auto const n_out = problem.n_out();
   detail::check_eval_dimensions(problem, points, n_out);
@@ -96,7 +96,7 @@ inline arma::mat eval(ghq_problem const &problem, arma::mat const &points,
   return result;
 }
 
-inline double log_integrand(ghq_problem const &problem, arma::vec const &point,
+inline double log_integrand(quadrature_problem const &problem, arma::vec const &point,
                             simple_mem_stack<double> &mem) {
   detail::check_point(problem, point);
   simple_mem_stack<double>::scope scratch(mem);
@@ -104,7 +104,7 @@ inline double log_integrand(ghq_problem const &problem, arma::vec const &point,
 }
 
 inline log_integrand_gradient log_integrand_grad(
-    ghq_problem const &problem, arma::vec const &point,
+    quadrature_problem const &problem, arma::vec const &point,
     simple_mem_stack<double> &mem) {
   detail::check_point(problem, point);
   arma::vec gradient(point.n_elem, arma::fill::none);
@@ -114,7 +114,7 @@ inline log_integrand_gradient log_integrand_grad(
   return {value, std::move(gradient)};
 }
 
-inline arma::mat log_integrand_hess(ghq_problem const &problem,
+inline arma::mat log_integrand_hess(quadrature_problem const &problem,
                                    arma::vec const &point,
                                    simple_mem_stack<double> &mem) {
   detail::check_point(problem, point);
@@ -126,7 +126,7 @@ inline arma::mat log_integrand_hess(ghq_problem const &problem,
 }
 
 /// Return a processed copy of a raw result.
-inline arma::vec post_process(ghq_problem const &problem,
+inline arma::vec post_process(quadrature_problem const &problem,
                               arma::vec const &result,
                               simple_mem_stack<double> &mem) {
   if(result.n_elem != problem.n_out())
@@ -139,8 +139,8 @@ inline arma::vec post_process(ghq_problem const &problem,
 
 /// Integrate with a nonempty rule that has one weight per node.
 /// The problem can have up to 512 variables.
-inline arma::vec ghq(arma::vec const &nodes, arma::vec const &weights,
-                     ghq_problem const &problem, simple_mem_stack<double> &mem,
+inline arma::vec integrate(arma::vec const &nodes, arma::vec const &weights,
+                     quadrature_problem const &problem, simple_mem_stack<double> &mem,
                      size_t const target_size = default_batch_size) {
   if(nodes.is_empty() || nodes.n_elem != weights.n_elem)
     throw std::invalid_argument("Supply a nonempty rule with one weight per node");
@@ -148,7 +148,7 @@ inline arma::vec ghq(arma::vec const &nodes, arma::vec const &weights,
   auto const n_vars = problem.n_vars();
   detail::check_tensor_dimensions(nodes.n_elem, n_vars, n_out, target_size);
   arma::vec result(n_out, arma::fill::none);
-  ghq(result.memptr(), {nodes.memptr(), weights.memptr(), nodes.n_elem},
+  integrate(result.memptr(), {nodes.memptr(), weights.memptr(), nodes.n_elem},
       problem, mem, target_size);
   return result;
 }
@@ -163,7 +163,7 @@ inline arma::vec ghq(arma::vec const &nodes, arma::vec const &weights,
  * them into the quadrature output buffers. Use the pointer interface to
  * avoid this allocation and copy when performance is important.
  */
-class arma_problem : public ghq_problem {
+class arma_problem : public quadrature_problem {
 protected:
   /// Return an n_points by n_out() matrix.
   virtual arma::mat eval(arma::mat const &points,

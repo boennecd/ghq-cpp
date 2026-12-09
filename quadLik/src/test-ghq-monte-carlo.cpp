@@ -57,25 +57,25 @@ struct hermite_rule {
     weights = std::sqrt(arma::datum::pi) * arma::square(eigenvectors.row(0).t());
   }
 
-  quadLik::ghq_data data() const {
+  quadLik::hermite_rule_view data() const {
     return {nodes.memptr(), weights.memptr(), nodes.n_elem};
   }
 };
 
-void check_expectation(quadLik::ghq_problem const &problem,
+void check_expectation(quadLik::quadrature_problem const &problem,
                        monte_carlo_result const &reference,
                        quadLik::simple_mem_stack<double> &mem) {
   hermite_rule const rule(16), refined_rule(24);
-  double const estimate = quadLik::ghq(rule.data(), problem, mem)[0];
-  double const refined = quadLik::ghq(refined_rule.data(), problem, mem)[0];
+  double const estimate = quadLik::integrate(rule.data(), problem, mem)[0];
+  double const refined = quadLik::integrate(refined_rule.data(), problem, mem)[0];
   double const quadrature_error = std::abs(estimate - refined);
   double const monte_carlo_error = 6 * reference.standard_error;
 
   expect_true(quadrature_error < 1e-6);
   expect_true(std::abs(estimate - reference.mean) < quadrature_error + monte_carlo_error);
 
-  double const nested = quadLik::ghq(quadLik::genz_keister(problem.n_vars(), 12), problem, mem)[0];
-  double const nested_fine = quadLik::ghq(quadLik::genz_keister(problem.n_vars(), 16), problem, mem)[0];
+  double const nested = quadLik::integrate(quadLik::genz_keister(problem.n_vars(), 12), problem, mem)[0];
+  double const nested_fine = quadLik::integrate(quadLik::genz_keister(problem.n_vars(), 16), problem, mem)[0];
   double const nested_error = std::abs(nested - nested_fine);
   expect_true(nested_error < 2e-6);
   expect_true(std::abs(nested_fine - refined) < 1e-6);
@@ -107,11 +107,11 @@ context("Gauss-Hermite quadrature agrees with direct Monte Carlo") {
     // With two points per dimension, a fallback to the fixed rule would
     // lose the accuracy gain from adaptation for this integrand.
     hermite_rule const coarse(2), refined(24);
-    double const expected = quadLik::ghq(refined.data(), problem, mem)[0];
+    double const expected = quadLik::integrate(refined.data(), problem, mem)[0];
     double const fixed_error =
-      std::abs(quadLik::ghq(coarse.data(), problem, mem)[0] - expected);
+      std::abs(quadLik::integrate(coarse.data(), problem, mem)[0] - expected);
     double const adaptive_error =
-      std::abs(quadLik::ghq(coarse.data(), adaptive, mem)[0] - expected);
+      std::abs(quadLik::integrate(coarse.data(), adaptive, mem)[0] - expected);
     expect_true(adaptive_error < fixed_error / 2);
   }
 
@@ -137,7 +137,7 @@ context("Gauss-Hermite quadrature agrees with direct Monte Carlo") {
 
 namespace {
 // Integrating an indicator reads the quadrature mass at one location.
-struct point_indicator : quadLik::ghq_problem {
+struct point_indicator : quadLik::quadrature_problem {
   std::vector<double> location;
   mutable size_t visits = 0;
   explicit point_indicator(std::vector<double> x) : location(std::move(x)) {}
@@ -159,12 +159,12 @@ void check_node(quadLik::genz_keister_grid const &grid, std::vector<double> loca
                 double expected_weight) {
   quadLik::simple_mem_stack<double> mem;
   point_indicator indicator(std::move(location));
-  auto mass = quadLik::ghq(grid, indicator, mem);
+  auto mass = quadLik::integrate(grid, indicator, mem);
   expect_true(indicator.visits == 1);
   expect_true(std::abs(mass[0] - expected_weight) < 1e-13);
 }
 
-struct moments : quadLik::ghq_problem {
+struct moments : quadLik::quadrature_problem {
   size_t dim;
   std::vector<std::vector<unsigned>> powers;
   mutable size_t post_calls = 0;
@@ -204,7 +204,7 @@ struct moments : quadLik::ghq_problem {
 
 context("Tensor quadrature workspace") {
   test_that("post-processing can allocate scratch beside a stack-backed result") {
-    struct constant : quadLik::ghq_problem {
+    struct constant : quadLik::quadrature_problem {
       size_t n_vars() const override { return 1; }
       size_t n_out() const override { return 1; }
       void eval(double const *, size_t n, double *out,
@@ -223,21 +223,21 @@ context("Tensor quadrature workspace") {
       quadLik::simple_mem_stack<double>::scope probe(mem);
       next = mem.get(1);
     }
-    quadLik::ghq(result, rule.data(), problem, mem);
+    quadLik::integrate(result, rule.data(), problem, mem);
     expect_true(std::abs(*result - 1.) < 1e-14);
-    quadLik::ghq(result, quadLik::genz_keister(1, 2), problem, mem);
+    quadLik::integrate(result, quadLik::genz_keister(1, 2), problem, mem);
     expect_true(std::abs(*result - 1.) < 1e-14);
     expect_true(mem.get(1) == next);
 
-    quadLik::ghq_data empty{nullptr, nullptr, 0};
-    CATCH_REQUIRE_THROWS_AS(quadLik::ghq(result, empty, problem, mem), std::invalid_argument);
+    quadLik::hermite_rule_view empty{nullptr, nullptr, 0};
+    CATCH_REQUIRE_THROWS_AS(quadLik::integrate(result, empty, problem, mem), std::invalid_argument);
     expect_true(std::abs(*result - 1.) < 1e-14);
   }
 }
 
 context("Nested Genz-Keister quadrature") {
   test_that("level three adds four corners to the level-two cross") {
-    struct node_indicators : quadLik::ghq_problem {
+    struct node_indicators : quadLik::quadrature_problem {
       size_t n_vars() const override { return 2; }
       size_t n_out() const override { return 9; }
       void eval(double const *x, size_t n, double *out,
@@ -255,7 +255,7 @@ context("Nested Genz-Keister quadrature") {
     // Level two can refine one axis at a time.
     auto grid = quadLik::genz_keister(2, 2);
     expect_true(grid.n_points() == 5);
-    auto mass = quadLik::ghq(grid, problem, mem);
+    auto mass = quadLik::integrate(grid, problem, mem);
     expect_true(std::abs(mass[0] - 1./3) < 1e-14);
     for(size_t i = 1; i < 5; ++i)
       expect_true(std::abs(mass[i] - 1./6) < 1e-14);
@@ -265,7 +265,7 @@ context("Nested Genz-Keister quadrature") {
     // (1/6, 2/3, 1/6) to get the nine weights of this particular rule.
     auto square = quadLik::genz_keister(2, 3);
     expect_true(square.n_points() == 9);
-    mass = quadLik::ghq(square, problem, mem);
+    mass = quadLik::integrate(square, problem, mem);
     expect_true(std::abs(mass[0] - 4./9) < 1e-14);
     for(size_t i = 1; i < 5; ++i)
       expect_true(std::abs(mass[i] - 1./9) < 1e-14);
@@ -316,7 +316,7 @@ context("Nested Genz-Keister quadrature") {
   }
 
   test_that("all sign variants keep their coordinates and weights across batch boundaries") {
-    struct signs : quadLik::ghq_problem {
+    struct signs : quadLik::quadrature_problem {
       size_t n_vars() const override { return 5; }
       size_t n_out() const override { return 32; }
       void eval(double const *x, size_t n, double *out,
@@ -338,7 +338,7 @@ context("Nested Genz-Keister quadrature") {
     // Each of its 32 off-axis nodes has weight (1/6)^5.
     for(size_t batch : {1u, 7u, 128u}) {
       auto grid = quadLik::genz_keister(5, 6, batch);
-      auto values = quadLik::ghq(grid, problem, mem);
+      auto values = quadLik::integrate(grid, problem, mem);
       for(double w : values) expect_true(std::abs(w - std::pow(1./6., 5)) < 1e-16);
     }
   }
@@ -349,7 +349,7 @@ context("Nested Genz-Keister quadrature") {
       for(unsigned d = 1; d <= (level <= 6 ? 3u : 1u); ++d) {
         moments problem(d, 2 * level - 1);
         auto const grid = quadLik::genz_keister(d, level, 7);
-        auto const result = quadLik::ghq(grid, problem, mem);
+        auto const result = quadLik::integrate(grid, problem, mem);
         expect_true(problem.post_calls == 1);
         for(size_t i = 0; i < result.size(); ++i) {
           double expected = 1.;
@@ -394,8 +394,8 @@ context("Nested Genz-Keister quadrature") {
     double const sd = std::sqrt(1.2*1.2 + arma::as_scalar(z.t() * covariance * z));
     double const exact = 0.5 * std::erfc(0.2 / (sd * std::sqrt(2.)));
     auto const grid = genz_keister(2, 16);
-    expect_true(std::abs(ghq(grid, marginal, mem)[0] - exact) < 1e-12);
-    expect_true(std::abs(ghq(grid, adapted_marginal, mem)[0] - exact) < 1e-12);
+    expect_true(std::abs(integrate(grid, marginal, mem)[0] - exact) < 1e-12);
+    expect_true(std::abs(integrate(grid, adapted_marginal, mem)[0] - exact) < 1e-12);
   }
 
   test_that("fixed and adaptive nested rules integrate all built-in gradient terms") {
@@ -407,12 +407,12 @@ context("Nested Genz-Keister quadrature") {
     mixed_mult_logit_term<true> logit(eta, categories);
     expected_survival_term<true> survival(offset, weights, design);
     combined_problem combined({&logit, &probit});
-    ghq_problem const *terms[] = {&probit, &logit, &survival, &combined};
+    quadrature_problem const *terms[] = {&probit, &logit, &survival, &combined};
     simple_mem_stack<double> mem;
     hermite_rule ref(36), coarse(32);
     // Independent 2D combination formula, including repeated 1D rules.
     // Evaluate each small tensor product literally, without merged points.
-    auto tensor_pair = [&](unsigned i, unsigned j, ghq_problem const &problem) {
+    auto tensor_pair = [&](unsigned i, unsigned j, quadrature_problem const &problem) {
       auto half_rule = [](unsigned level) {
         size_t r = 0;
         while(r + 1 < 7 && detail::gk_cost[r + 1] < level) ++r;
@@ -435,14 +435,14 @@ context("Nested Genz-Keister quadrature") {
     for(auto term : terms) {
       rescale_shift_problem<true> model(covariance, z, *term);
       adaptive_problem adapted(model, mem);
-      auto const target = ghq(ref.data(), adapted, mem);
-      auto const check = ghq(coarse.data(), adapted, mem);
-      for(auto problem : {static_cast<ghq_problem const *>(&model),
-                          static_cast<ghq_problem const *>(&adapted)}) {
+      auto const target = integrate(ref.data(), adapted, mem);
+      auto const check = integrate(coarse.data(), adapted, mem);
+      for(auto problem : {static_cast<quadrature_problem const *>(&model),
+                          static_cast<quadrature_problem const *>(&adapted)}) {
         for(unsigned k : {3u, 5u, 7u, 12u, 16u}) {
           CATCH_CAPTURE(k);
           auto grid = genz_keister(2, k, 11);
-          auto result = ghq(grid, *problem, mem);
+          auto result = integrate(grid, *problem, mem);
           std::vector<double> oracle(result.size());
           for(unsigned i = 1; i <= k; ++i) {
             auto plus = tensor_pair(i, k + 1 - i, *problem);

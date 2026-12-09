@@ -1,4 +1,4 @@
-#include <quadLik/ghq.h>
+#include <quadLik/quadrature.h>
 #include <quadLik/derivative-check.h>
 #include <testthat.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
@@ -53,7 +53,7 @@ context("combined_problem and rescale_shift_problem works as expected") {
     combined_problem combined({&logit1, &logit2});
     rescale_shift_problem<false> problem(Sigma, mu, combined);
 
-    auto const result = check_adaptive_ghq(
+    auto const result = check_adaptive_derivatives(
       problem, {{0., 0., 0.}, {.2, .4, -.3}, {-.5, .2, .6}}, mem);
     expect_true(result.passed());
   }
@@ -155,7 +155,7 @@ context("combined_problem and rescale_shift_problem works as expected") {
                    ghq_weights[]{1.52247580425352e-09, 1.05911554771106e-06, 0.0001000044412325, 0.00277806884291276, 0.0307800338725461, 0.158488915795936, 0.412028687498898, 0.564100308726418, 0.412028687498898, 0.158488915795935, 0.030780033872546, 0.00277806884291278, 0.0001000044412325, 1.05911554771107e-06, 1.52247580425352e-09};
 
     simple_mem_stack<double> mem;
-    ghq_data dat{ghq_nodes, ghq_weights, 15};
+    hermite_rule_view dat{ghq_nodes, ghq_weights, 15};
 
     {
       mixed_mult_logit_term<false> logit_term1(eta1, which_cat1),
@@ -165,7 +165,7 @@ context("combined_problem and rescale_shift_problem works as expected") {
       rescale_shift_problem<false> prob(Sigma, mu, prob_comb);
       adaptive_problem prob_adap(prob, mem);
 
-      auto res = ghq(dat, prob_adap, mem);
+      auto res = integrate(dat, prob_adap, mem);
       expect_true(res.size() == 1);
       expect_true(std::abs(res[0] - true_fn) < eps_fn);
     }
@@ -177,7 +177,7 @@ context("combined_problem and rescale_shift_problem works as expected") {
     rescale_shift_problem<true> prob(Sigma, mu, prob_comb);
     adaptive_problem prob_adap(prob, mem);
 
-    auto res = ghq(dat, prob_adap, mem);
+    auto res = integrate(dat, prob_adap, mem);
 
     size_t const n_grad = std::distance(std::begin(true_gr), std::end(true_gr));
     expect_true(res.size() == 1 + n_grad);

@@ -11,15 +11,15 @@ namespace {
 using namespace quadLik;
 using clock_type = std::chrono::steady_clock;
 
-Rcpp::DataFrame time_stream(const ghq_problem &a, const ghq_problem &b, int level,
+Rcpp::DataFrame time_stream(const quadrature_problem &a, const quadrature_problem &b, int level,
                             Rcpp::IntegerVector sequence, int repeats) {
   simple_mem_stack<double> mem;
-  std::array<ghq_problem const *,2> models{&a, &b};
+  std::array<quadrature_problem const *,2> models{&a, &b};
   std::array<genz_keister_grid,2> grids{genz_keister(a.n_vars(),level), genz_keister(b.n_vars(),level)};
   std::array<std::vector<double>,2> expected;
   for(size_t j = 0; j < models.size(); ++j) {
     adaptive_problem fit(*models[j], mem);
-    expected[j] = ghq(grids[j], fit, mem);
+    expected[j] = integrate(grids[j], fit, mem);
   }
   std::vector<std::string> path;
   std::vector<double> us;
@@ -41,9 +41,9 @@ Rcpp::DataFrame time_stream(const ghq_problem &a, const ghq_problem &b, int leve
       auto start = clock_type::now();
       adaptive_problem fit(model, mem);
       std::vector<double> value;
-      if(method == 0) value = ghq(grids[index], fit, mem);
-      else if(method == 1) value = ghq(genz_keister(model.n_vars(),level), fit, mem);
-      else value = ghq(*cached_genz_keister(model.n_vars(),level), fit, mem);
+      if(method == 0) value = integrate(grids[index], fit, mem);
+      else if(method == 1) value = integrate(genz_keister(model.n_vars(),level), fit, mem);
+      else value = integrate(*cached_genz_keister(model.n_vars(),level), fit, mem);
       total += std::chrono::duration<double,std::micro>(clock_type::now()-start).count();
       if(value != expected[index]) Rcpp::stop("Dimension switch changed output");
     }

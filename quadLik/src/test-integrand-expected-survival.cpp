@@ -119,14 +119,14 @@ context("expected_survival_term works as expected") {
                    ghq_weights[]{0.00453000990550887, 0.157067320322856, 0.724629595224392, 0.724629595224392, 0.157067320322856, 0.00453000990550883};
 
     simple_mem_stack<double> mem;
-    ghq_data dat{ghq_nodes, ghq_weights, 6};
+    hermite_rule_view dat{ghq_nodes, ghq_weights, 6};
 
     {
       expected_survival_term<false> surv_term(etas, ws, M);
       rescale_problem<false> prob(V, surv_term);
       adaptive_problem prob_adap(prob, mem);
 
-      auto res = ghq(dat, prob, mem);
+      auto res = integrate(dat, prob, mem);
       expect_true(res.size() == 1);
       expect_true(std::abs(res[0] - true_fn) < eps_fn);
     }
@@ -135,7 +135,7 @@ context("expected_survival_term works as expected") {
     rescale_problem<true> prob(V, surv_term);
     adaptive_problem prob_adap(prob, mem);
 
-    auto res = ghq(dat, prob_adap, mem);
+    auto res = integrate(dat, prob_adap, mem);
 
     size_t const n_grad = std::distance(std::begin(true_gr), std::end(true_gr));
     expect_true(res.size() == 1 + n_grad);

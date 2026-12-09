@@ -18,7 +18,7 @@ Rcpp::DataFrame profile_integrand(std::string name, arma::mat const &eta, arma::
                                   arma::uvec const &categories, Rcpp::List levels,
                                   Rcpp::List coarse, Rcpp::List fine,
                                   Rcpp::IntegerVector orders, int repeats) {
-  std::vector<quadLik::ghq_data> rules;
+  std::vector<quadLik::hermite_rule_view> rules;
   for(SEXP entry : levels) {
     if(TYPEOF(entry) != VECSXP) Rcpp::stop("Expected a list for each level");
     rules.push_back(view(Rcpp::List(entry)));

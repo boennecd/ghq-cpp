@@ -1,7 +1,7 @@
 #ifndef QUADLIK_GENZ_KEISTER_H
 #define QUADLIK_GENZ_KEISTER_H
 
-#include "ghq.h"
+#include "quadrature.h"
 #include <limits>
 #include "detail/genz-keister-data.h"
 #include <array>
@@ -22,7 +22,7 @@ inline void check_sparse_batch(size_t dim, size_t outputs, size_t target_size) {
 
 class genz_keister_grid;
 /// Write n_out() values to a result buffer disjoint from the integration inputs.
-inline void ghq(double * __restrict__ res, genz_keister_grid const &grid, ghq_problem const &problem,
+inline void integrate(double * __restrict__ res, genz_keister_grid const &grid, quadrature_problem const &problem,
                 simple_mem_stack<double> &mem);
 
 /// Owns the standardized nodes and signed weights for repeated integrations.
@@ -39,8 +39,8 @@ public:
     return sizeof(*this) + (points.capacity() + weights.capacity()) * sizeof(double);
   }
 
-  friend void ghq(double * __restrict__ res, genz_keister_grid const &grid,
-                  ghq_problem const &problem, simple_mem_stack<double> &mem) {
+  friend void integrate(double * __restrict__ res, genz_keister_grid const &grid,
+                  quadrature_problem const &problem, simple_mem_stack<double> &mem) {
     if(problem.n_vars() != grid.dimension)
       throw std::invalid_argument("Genz-Keister grid dimension differs from the problem");
     size_t const outputs = problem.n_out();
@@ -62,17 +62,17 @@ public:
   }
 };
 
-inline std::vector<double> ghq(genz_keister_grid const &grid, ghq_problem const &problem,
+inline std::vector<double> integrate(genz_keister_grid const &grid, quadrature_problem const &problem,
                                simple_mem_stack<double> &mem) {
   std::vector<double> result(problem.n_out());
-  ghq(result.data(), grid, problem, mem);
+  integrate(result.data(), grid, problem, mem);
   return result;
 }
 
 
 /// Construct the nested normal-weight Smolyak rule of level 1..16.
 /// The returned grid owns its standard-normal nodes and signed weights.
-/// Pass it to ghq() to integrate another problem of the same dimension.
+/// Pass it to integrate() to integrate another problem of the same dimension.
 inline genz_keister_grid genz_keister(size_t dim, size_t level, size_t target_size = default_batch_size) {
   detail::check_sparse_batch(dim, 1, target_size);
   if(level == 0 || level > 16)

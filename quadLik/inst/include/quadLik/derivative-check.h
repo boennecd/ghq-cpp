@@ -1,7 +1,7 @@
 #ifndef QUADLIK_DERIVATIVE_CHECK_H
 #define QUADLIK_DERIVATIVE_CHECK_H
 
-#include "ghq.h"
+#include "quadrature.h"
 #include "numerical-differentiation.h"
 #include <functional>
 #include <numeric>
@@ -53,12 +53,12 @@ struct derivative_check_result {
  *
  * Example for a two-variable problem
  *   quadLik::simple_mem_stack<double> mem;
- *   auto result = quadLik::check_adaptive_ghq(
+ *   auto result = quadLik::check_adaptive_derivatives(
  *     problem, {{0., 0.}, {0.5, -0.5}}, mem);
  *   bool ok = result.passed();
  */
-inline derivative_check_result check_adaptive_ghq(
-  ghq_problem const &problem, std::vector<std::vector<double>> const &points,
+inline derivative_check_result check_adaptive_derivatives(
+  quadrature_problem const &problem, std::vector<std::vector<double>> const &points,
   simple_mem_stack<double> &mem, std::size_t integrand_index = 0,
   std::vector<derivative_evaluator> const &higher_derivatives = {},
   double abs_tol = 1e-7, double rel_tol = 1e-6, double step = 1e-4)

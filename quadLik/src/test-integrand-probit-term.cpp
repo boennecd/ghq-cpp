@@ -88,14 +88,14 @@ context("mixed_probit_term works as expected") {
                    ghq_weights[]{1.52247580425352e-09, 1.05911554771106e-06, 0.0001000044412325, 0.00277806884291276, 0.0307800338725461, 0.158488915795936, 0.412028687498898, 0.564100308726418, 0.412028687498898, 0.158488915795935, 0.030780033872546, 0.00277806884291278, 0.0001000044412325, 1.05911554771107e-06, 1.52247580425352e-09};
 
     simple_mem_stack<double> mem;
-    ghq_data dat{ghq_nodes, ghq_weights, 15};
+    hermite_rule_view dat{ghq_nodes, ghq_weights, 15};
 
     {
       mixed_probit_term<false> probit_prob(s, eta, z);
       rescale_problem<false> prob_recaled(Sigma, probit_prob);
       adaptive_problem prob(prob_recaled, mem);
 
-      auto res = ghq(dat, prob, mem);
+      auto res = integrate(dat, prob, mem);
       expect_true(res.size() == 1);
       expect_true(std::abs(res[0] - true_fn) < std::abs(true_fn) * 1e-8);
     }
@@ -104,7 +104,7 @@ context("mixed_probit_term works as expected") {
     rescale_problem<false> prob_recaled(Sigma, probit_prob);
     adaptive_problem prob(prob_recaled, mem);
 
-    auto res = ghq(dat, prob, mem);
+    auto res = integrate(dat, prob, mem);
     expect_true(res.size() == 3 + K);
     expect_true(std::abs(res[0] - true_fn) < std::abs(true_fn) * 1e-8);
 

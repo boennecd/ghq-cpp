@@ -5,7 +5,7 @@ using namespace quadLik;
 
 namespace {
 
-struct check_problem : ghq_problem {
+struct check_problem : quadrature_problem {
   bool wrong_value = false;
   bool wrong_slope = false;
   bool wrong_gradient = false;
@@ -101,7 +101,7 @@ context("Numerical derivative checks") {
       std::fill_n(out, 8, 0.);
       out[1] = out[2] = out[4] = -2;
     };
-    expect_true(check_adaptive_ghq(problem, {{.4, -.7}, {-.8, .2}}, mem,
+    expect_true(check_adaptive_derivatives(problem, {{.4, -.7}, {-.8, .2}}, mem,
                                    1, {third}).passed());
   }
 
@@ -109,7 +109,7 @@ context("Numerical derivative checks") {
     check_problem problem;
     problem.wrong_slope = true;
     simple_mem_stack<double> mem;
-    auto const result = check_adaptive_ghq(problem, {{0., -.7}}, mem, 1);
+    auto const result = check_adaptive_derivatives(problem, {{0., -.7}}, mem, 1);
     expect_true(result.failures.size() == 1);
     auto const &failure = result.failures.at(0);
     expect_true(failure.order == 1);
@@ -124,7 +124,7 @@ context("Numerical derivative checks") {
 
     check_problem problem;
     simple_mem_stack<double> mem;
-    auto const result = check_adaptive_ghq(problem, {{100., -.7}}, mem, 1);
+    auto const result = check_adaptive_derivatives(problem, {{100., -.7}}, mem, 1);
     expect_true(!result.passed());
     expect_true(result.failures.at(0).order == 0);
   }
@@ -134,24 +134,24 @@ context("Numerical derivative checks") {
     simple_mem_stack<double> mem;
     std::vector<std::vector<double>> const points{{.4, -.7}};
     problem.wrong_value = true;
-    auto result = check_adaptive_ghq(problem, points, mem, 1);
+    auto result = check_adaptive_derivatives(problem, points, mem, 1);
     expect_true(!result.passed());
     expect_true(result.failures.at(0).order == 0);
 
     problem.wrong_value = false;
     problem.wrong_gradient = true;
-    result = check_adaptive_ghq(problem, points, mem, 1);
+    result = check_adaptive_derivatives(problem, points, mem, 1);
     expect_true(result.failures.at(0).order == 1);
 
     problem.wrong_gradient = false;
     problem.wrong_hessian = true;
-    result = check_adaptive_ghq(problem, points, mem, 1);
+    result = check_adaptive_derivatives(problem, points, mem, 1);
     expect_true(result.failures.at(0).order == 2);
     expect_true(result.failures.at(0).component == 3);
 
     problem.wrong_hessian = false;
     auto wrong_third = [](double const *, double *out){ std::fill_n(out, 8, 0.); };
-    result = check_adaptive_ghq(problem, points, mem, 1, {wrong_third});
+    result = check_adaptive_derivatives(problem, points, mem, 1, {wrong_third});
     expect_true(result.failures.at(0).order == 3);
   }
 }

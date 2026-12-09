@@ -68,7 +68,7 @@ protected:
 
 context("Armadillo quadrature interface") {
   test_that("rescaling isolates a legacy callback that rewinds and throws") {
-    struct legacy_problem : ghq_problem {
+    struct legacy_problem : quadrature_problem {
       bool fail = false;
       size_t n_vars() const override { return 1; }
       size_t n_out() const override { return 1; }
@@ -112,7 +112,7 @@ context("Armadillo quadrature interface") {
     expect_true(std::abs(values(0) - std::exp(-5.)) < 1e-14);
     expect_true(std::abs(values(1) - std::exp(-25.)) < 1e-20);
     expect_true(values(2) == 1);
-    ghq_problem const &base = problem;
+    quadrature_problem const &base = problem;
     expect_true(arma::approx_equal(quadLik::eval(base, points, mem), values,
                                    "absdiff", 0));
     expect_true(problem.borrowed_points);
@@ -132,7 +132,7 @@ context("Armadillo quadrature interface") {
     expect_true(quadLik::post_process(problem, raw_result, mem)(0) == 3);
     expect_true(raw_result(0) == 2);
     arma::vec const nodes{0.}, weights{std::sqrt(arma::datum::pi)};
-    expect_true(std::abs(ghq(nodes, weights, problem, mem)(0) - 2) < 1e-12);
+    expect_true(std::abs(integrate(nodes, weights, problem, mem)(0) - 2) < 1e-12);
   }
 
   test_that("checked evaluation returns owning results") {
@@ -149,7 +149,7 @@ context("Armadillo quadrature interface") {
   test_that("Armadillo callbacks work with the derivative checker") {
     gaussian_problem problem;
     simple_mem_stack<double> mem;
-    auto const result = check_adaptive_ghq(problem, {{0.0, 0.0}, {0.5, -0.75}}, mem);
+    auto const result = check_adaptive_derivatives(problem, {{0.0, 0.0}, {0.5, -0.75}}, mem);
     expect_true(result.passed());
   }
 
@@ -161,7 +161,7 @@ context("Armadillo quadrature interface") {
     // The expectation of exp(-x'x) under a two-dimensional standard normal
     // is 1/3. The adaptive rule is exact because its transformed integrand
     // is constant. The post-processing adds 1.
-    expect_true(std::abs(ghq(nodes, weights, adaptive, mem)(0) - 4. / 3.) < 1e-12);
+    expect_true(std::abs(integrate(nodes, weights, adaptive, mem)(0) - 4. / 3.) < 1e-12);
   }
 
   test_that("quadrature preserves the pointer kernel batch boundary") {
@@ -171,9 +171,9 @@ context("Armadillo quadrature interface") {
     double const weight = std::sqrt(arma::datum::pi) / 2;
     arma::vec const nodes{-node, node}, weights{weight, weight};
     double const expected = 1 + std::exp(-2.);
-    expect_true(std::abs(ghq(nodes, weights, problem, mem, 4)(0) - expected) < 1e-12);
+    expect_true(std::abs(integrate(nodes, weights, problem, mem, 4)(0) - expected) < 1e-12);
     expect_true(problem.last_batch_size == 2);
-    expect_true(std::abs(ghq(nodes, weights, problem, mem, 5)(0) - expected) < 1e-12);
+    expect_true(std::abs(integrate(nodes, weights, problem, mem, 5)(0) - expected) < 1e-12);
     expect_true(problem.last_batch_size == 4);
   }
 
@@ -190,16 +190,16 @@ context("Armadillo quadrature interface") {
                             std::invalid_argument);
     CATCH_REQUIRE_THROWS_AS(quadLik::post_process(problem, arma::vec(2), mem),
                             std::invalid_argument);
-    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec(2), arma::vec(1), problem, mem),
+    CATCH_REQUIRE_THROWS_AS(integrate(arma::vec(2), arma::vec(1), problem, mem),
                             std::invalid_argument);
 
-    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec(), arma::vec(), problem, mem),
+    CATCH_REQUIRE_THROWS_AS(integrate(arma::vec(), arma::vec(), problem, mem),
                             std::invalid_argument);
 
     problem.wrong_shape = true;
     CATCH_REQUIRE_THROWS_AS(quadLik::eval(problem, arma::mat(3, 2), mem),
                             std::invalid_argument);
-    ghq_problem const &base = problem;
+    quadrature_problem const &base = problem;
     CATCH_REQUIRE_THROWS_AS(quadLik::eval(base, arma::mat(3, 2), mem),
                             std::invalid_argument);
     CATCH_REQUIRE_THROWS_AS(quadLik::log_integrand_grad(problem, arma::vec(2), mem),
@@ -237,19 +237,19 @@ context("Armadillo dimension limits") {
     problem.output_count = std::numeric_limits<arma::uword>::max();
     CATCH_REQUIRE_THROWS_AS(quadLik::eval(problem, arma::mat(2, 2), mem),
                             std::invalid_argument);
-    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{0.}, arma::vec{1.}, problem, mem),
+    CATCH_REQUIRE_THROWS_AS(integrate(arma::vec{0.}, arma::vec{1.}, problem, mem),
                             std::invalid_argument);
 
     problem.output_count = 1;
     problem.variable_count = std::numeric_limits<size_t>::max() - 2;
-    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{0.}, arma::vec{1.}, problem, mem, 1),
+    CATCH_REQUIRE_THROWS_AS(integrate(arma::vec{0.}, arma::vec{1.}, problem, mem, 1),
                             std::invalid_argument);
 
     // A one-node rule can exhaust the call stack even if its buffers fit.
     problem.variable_count = 1000000;
-    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{0.}, arma::vec{1.}, problem, mem, 1),
+    CATCH_REQUIRE_THROWS_AS(integrate(arma::vec{0.}, arma::vec{1.}, problem, mem, 1),
                             std::invalid_argument);
-    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{0.}, arma::vec{1.}, problem, mem, 2),
+    CATCH_REQUIRE_THROWS_AS(integrate(arma::vec{0.}, arma::vec{1.}, problem, mem, 2),
                             std::invalid_argument);
 
     // Both dimensions fit in BLAS integers, but the batch does not fit
@@ -257,7 +257,7 @@ context("Armadillo dimension limits") {
     constexpr auto big_size = std::numeric_limits<std::int32_t>::max();
     problem.variable_count = 512;
     problem.output_count = big_size;
-    CATCH_REQUIRE_THROWS_AS(ghq(arma::vec{-1., 1.}, arma::vec{1., 1.},
+    CATCH_REQUIRE_THROWS_AS(integrate(arma::vec{-1., 1.}, arma::vec{1., 1.},
                                 problem, mem, big_size),
                             std::invalid_argument);
   }

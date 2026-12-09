@@ -6,9 +6,9 @@
 \alias{quadLik-package}
 \title{quadLik}
 \description{
-Use the installed C++ headers to approximate expectations with respect to
-normal distributions. The package supports fixed and adaptive
-Gauss-Hermite quadrature.
+Use the C++ headers to approximate expectations under multivariate normal
+distributions. Choose a tensor Gauss-Hermite rule or a Genz-Keister sparse
+grid for fixed or adaptive integration.
 }
 \seealso{
 \code{vignette(topic = "quadLik", package = "quadLik")}

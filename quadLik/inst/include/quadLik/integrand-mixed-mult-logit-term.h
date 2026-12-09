@@ -1,7 +1,7 @@
 #ifndef QUADLIK_INTEGRAND_MIXED_MULT_LOGIT_TERM_H
 #define QUADLIK_INTEGRAND_MIXED_MULT_LOGIT_TERM_H
 
-#include "ghq.h"
+#include "quadrature.h"
 
 namespace quadLik {
 
@@ -21,7 +21,7 @@ namespace quadLik {
  *  elements are the gradients w.r.t. the eta matrix.
  */
 template<bool comp_grad = false>
-class mixed_mult_logit_term final : public ghq_problem {
+class mixed_mult_logit_term final : public quadrature_problem {
   /**
    * the fixed offsets in the linear predictor stored
    * (K - 1) x <number of outcomes> matrix

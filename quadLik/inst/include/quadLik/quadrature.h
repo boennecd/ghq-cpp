@@ -1,5 +1,5 @@
-#ifndef QUADLIK_GHQ_H
-#define QUADLIK_GHQ_H
+#ifndef QUADLIK_QUADRATURE_H
+#define QUADLIK_QUADRATURE_H
 
 #include "simple-mem-stack.h"
 #include <RcppArmadillo.h>
@@ -14,9 +14,9 @@ namespace quadLik {
 inline constexpr size_t default_batch_size = 128;
 
 /**
- * virtual base class for a Gauss-Hermite quadrature problem. It specifies
- * the dimension of the random effects and the number of outputs. The integral
- * we approximate are of the form
+ * Base class for integration under a multivariate normal distribution. It specifies
+ * the dimension of the random effects and the number of outputs. The integrals
+ * have the form
  *
  *   int phi(x)g(x)dx
  *
@@ -28,11 +28,11 @@ inline constexpr size_t default_batch_size = 128;
  *
  * with the rescale_problem and rescale_shift_problem classes.
  *
- * To perform adaptive Gauss-Hermite quadrature for one of the elements of g,
+ * To perform adaptive quadrature for one of the elements of g,
  * say g_i, the class also has member functions to compute log g_i(x), the
  * gradient of it, and the Hessian.
  */
-struct ghq_problem {
+struct quadrature_problem {
   /// the number of variables
   virtual size_t n_vars() const = 0;
   /// the number of output
@@ -79,11 +79,11 @@ struct ghq_problem {
   virtual void post_process
     (double *res, simple_mem_stack<double> &mem) const { }
 
-  virtual ~ghq_problem() = default;
+  virtual ~quadrature_problem() = default;
 };
 
 /// Gauss-Hermite quadrature nodes and weights
-struct ghq_data {
+struct hermite_rule_view {
   double const * nodes, * weights;
   size_t n_nodes;
 };
@@ -96,17 +96,17 @@ struct ghq_data {
  * The result buffer must hold problem.n_out() values and be disjoint from
  * the integration inputs.
  */
-inline void ghq
-  (double * __restrict__ res, ghq_data const &ghq_data_in,
-   ghq_problem const &problem, simple_mem_stack<double> &mem,
+inline void integrate
+  (double * __restrict__ res, hermite_rule_view const &ghq_data_in,
+   quadrature_problem const &problem, simple_mem_stack<double> &mem,
    size_t const target_size = default_batch_size);
 
 /// overload where the user does not pre-allocated memory
-inline std::vector<double> ghq
-  (ghq_data const &ghq_data_in, ghq_problem const &problem,
+inline std::vector<double> integrate
+  (hermite_rule_view const &ghq_data_in, quadrature_problem const &problem,
    simple_mem_stack<double> &mem, size_t const target_size = default_batch_size){
   std::vector<double> out(problem.n_out());
-  ghq(out.data(), ghq_data_in, problem, mem, target_size);
+  integrate(out.data(), ghq_data_in, problem, mem, target_size);
   return out;
 }
 
@@ -128,8 +128,8 @@ inline std::vector<double> ghq
  *
  * where C.C^T = Psi is the Cholesky decomposition of Psi.
  */
-class adaptive_problem final : public ghq_problem  {
-  ghq_problem const &problem;
+class adaptive_problem final : public quadrature_problem  {
+  quadrature_problem const &problem;
   size_t const v_n_vars{problem.n_vars()},
                v_n_out{problem.n_out()};
 
@@ -146,12 +146,12 @@ class adaptive_problem final : public ghq_problem  {
 public:
   /// class used to find the mode
   class mode_problem final : public PSQN::problem {
-    ghq_problem const &problem;
+    quadrature_problem const &problem;
     simple_mem_stack<double> &mem;
     PSQN::psqn_uint const v_n_vars = problem.n_vars();
 
   public:
-    mode_problem(ghq_problem const &problem, simple_mem_stack<double> &mem);
+    mode_problem(quadrature_problem const &problem, simple_mem_stack<double> &mem);
 
     PSQN::psqn_uint size() const { return v_n_vars; }
     double func(double const *val);
@@ -162,7 +162,7 @@ public:
   };
 
   adaptive_problem
-    (ghq_problem const &problem, simple_mem_stack<double> &mem,
+    (quadrature_problem const &problem, simple_mem_stack<double> &mem,
      double const rel_eps = 1e-6, PSQN::psqn_uint const max_it = 1000L,
      double const c1 = .0001, double const c2 = .9, double const gr_tol = -1);
 
@@ -196,8 +196,8 @@ public:
  *
  *   int phi(x) g_j'(x) / g_(j1)(x)prod_(i = 1)^l g_(i1)(x) dx
  */
-class combined_problem final : public ghq_problem  {
-  std::vector<ghq_problem const *> problems;
+class combined_problem final : public quadrature_problem  {
+  std::vector<quadrature_problem const *> problems;
 
   // to avoid the virtual dispatch
   std::vector<size_t> const n_outs
@@ -218,7 +218,7 @@ class combined_problem final : public ghq_problem  {
   size_t const v_n_out{n_out_inner - problems.size() + 1};
 
 public:
-  combined_problem(std::vector<ghq_problem const *> const &problems);
+  combined_problem(std::vector<quadrature_problem const *> const &problems);
 
   size_t n_vars() const { return v_n_vars; }
   size_t n_out() const { return v_n_out; }
@@ -266,9 +266,9 @@ public:
  * stored during the quadrature.
  */
 template<bool comp_grad = false>
-class rescale_problem final : public ghq_problem  {
+class rescale_problem final : public quadrature_problem  {
   arma::mat const Sigma_chol;
-  ghq_problem const &inner_problem;
+  quadrature_problem const &inner_problem;
 
   size_t const v_n_vars = Sigma_chol.n_cols,
             n_out_inner{inner_problem.n_out()},
@@ -278,7 +278,7 @@ class rescale_problem final : public ghq_problem  {
   double * rescale(double const *point, simple_mem_stack<double> &mem) const;
 
 public:
-  rescale_problem(arma::mat const &Sigma, ghq_problem const &inner_problem);
+  rescale_problem(arma::mat const &Sigma, quadrature_problem const &inner_problem);
 
   size_t n_vars() const { return v_n_vars; }
   size_t n_out() const { return v_n_out; }
@@ -316,10 +316,10 @@ public:
  *   int x phi(x)g(C.x + m)dx
  */
 template<bool comp_grad = false>
-class rescale_shift_problem final : public ghq_problem  {
+class rescale_shift_problem final : public quadrature_problem  {
   arma::vec const &m;
   arma::mat const Sigma_chol;
-  ghq_problem const &inner_problem;
+  quadrature_problem const &inner_problem;
 
   size_t const v_n_vars = Sigma_chol.n_cols,
     n_out_inner{inner_problem.n_out()},
@@ -332,7 +332,7 @@ class rescale_shift_problem final : public ghq_problem  {
 public:
   rescale_shift_problem
     (arma::mat const &Sigma, arma::vec const &m,
-     ghq_problem const &inner_problem);
+     quadrature_problem const &inner_problem);
 
   size_t n_vars() const { return v_n_vars; }
   size_t n_out() const { return v_n_out; }
@@ -357,6 +357,6 @@ public:
 
 } // namespace quadLik
 
-#include "detail/ghq-impl.h"
+#include "detail/quadrature-impl.h"
 
 #endif

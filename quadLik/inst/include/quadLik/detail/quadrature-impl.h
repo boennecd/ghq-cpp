@@ -1,12 +1,12 @@
-#ifndef QUADLIK_GHQ_IMPL_H
-#define QUADLIK_GHQ_IMPL_H
+#ifndef QUADLIK_QUADRATURE_IMPL_H
+#define QUADLIK_QUADRATURE_IMPL_H
 
 #include "blas.h"
 
 namespace quadLik {
 
 inline adaptive_problem::mode_problem::mode_problem
-  (ghq_problem const &problem, simple_mem_stack<double> &mem):
+  (quadrature_problem const &problem, simple_mem_stack<double> &mem):
   problem{problem}, mem{mem} { }
 
 inline double adaptive_problem::mode_problem::func(double const *val){
@@ -45,7 +45,7 @@ inline void adaptive_problem::mode_problem::hess(double const *val, double *out)
 }
 
 inline adaptive_problem::adaptive_problem
-  (ghq_problem const &problem, simple_mem_stack<double> &mem,
+  (quadrature_problem const &problem, simple_mem_stack<double> &mem,
    double const rel_eps, PSQN::psqn_uint const max_it, double const c1,
    double const c2, double const gr_tol):
   problem{problem} {
@@ -146,7 +146,7 @@ inline void adaptive_problem::post_process
 namespace detail {
 inline void ghq_fill_fixed
   (size_t const lvl, double * const points, double * const weights,
-   size_t const n_points, ghq_data const &dat){
+   size_t const n_points, hermite_rule_view const &dat){
   // how many times should we repeat each node?
   size_t const n_nodes{dat.n_nodes};
   size_t n_rep{1};
@@ -168,7 +168,7 @@ inline void ghq_fill_fixed
 
 inline void accumulate_batch(double *res, size_t n_res, double *outs,
                              size_t n_points, double const *points, double const *weights,
-                             ghq_problem const &problem, simple_mem_stack<double> &mem) {
+                             quadrature_problem const &problem, simple_mem_stack<double> &mem) {
   {
     simple_mem_stack<double>::scope callback_memory(mem);
     problem.eval(points, n_points, outs, mem);
@@ -185,7 +185,7 @@ inline void accumulate_batch(double *res, size_t n_res, double *outs,
 
 template<class Batch>
 inline void ghq_inner(size_t lvl, size_t idx_fix, size_t n_points, size_t n_vars,
-                      double *points, double const *weights, ghq_data const &dat,
+                      double *points, double const *weights, hermite_rule_view const &dat,
                       simple_mem_stack<double> &mem, Batch &batch) {
   if(lvl == idx_fix) {
     batch(points, weights, n_points);
@@ -211,7 +211,7 @@ inline void ghq_inner(size_t lvl, size_t idx_fix, size_t n_points, size_t n_vars
 }
 
 template<class Batch>
-inline void visit_tensor_batches(ghq_data const &ghq_data_in, size_t n_vars, size_t n_out,
+inline void visit_tensor_batches(hermite_rule_view const &ghq_data_in, size_t n_vars, size_t n_out,
                                  simple_mem_stack<double> &mem, size_t target_size, Batch batch) {
   size_t const n_nodes = ghq_data_in.n_nodes;
 
@@ -237,7 +237,7 @@ inline void visit_tensor_batches(ghq_data const &ghq_data_in, size_t n_vars, siz
     ghq_weigths[i] = ghq_data_in.weights[i] * 0.564189583547756; // 1 / sqrt(pi)
   }
 
-  ghq_data const ghq_data_use{ghq_nodes, ghq_weigths, n_nodes};
+  hermite_rule_view const ghq_data_use{ghq_nodes, ghq_weigths, n_nodes};
 
   // the points matrix has a "fixed part" that never changes and set the
   // corresponding weights
@@ -252,7 +252,7 @@ inline void visit_tensor_batches(ghq_data const &ghq_data_in, size_t n_vars, siz
 }
 } // namespace detail
 
-inline void ghq(double * __restrict__ res, ghq_data const &rule, ghq_problem const &problem,
+inline void integrate(double * __restrict__ res, hermite_rule_view const &rule, quadrature_problem const &problem,
                 simple_mem_stack<double> &mem, size_t target_size) {
   auto const n_out = problem.n_out();
   if(n_out == 0) return;
@@ -269,11 +269,11 @@ inline void ghq(double * __restrict__ res, ghq_data const &rule, ghq_problem con
 }
 
 inline combined_problem::combined_problem
-  (std::vector<ghq_problem const *> const &problems):
+  (std::vector<quadrature_problem const *> const &problems):
   problems{problems} {
     if(problems.size() > 0){
       size_t const n_vars_first{problems[0]->n_vars()};
-      for(ghq_problem const * p : problems){
+      for(quadrature_problem const * p : problems){
         if(p->n_vars() != n_vars_first)
           throw std::invalid_argument("p->n_vars() != n_vars_first");
         else if(p->n_out() < 1)
@@ -398,7 +398,7 @@ inline void combined_problem::post_process
 
 template<bool comp_grad>
 rescale_problem<comp_grad>::rescale_problem
-  (arma::mat const &Sigma, ghq_problem const &inner_problem):
+  (arma::mat const &Sigma, quadrature_problem const &inner_problem):
   Sigma_chol{arma::chol(Sigma)}, inner_problem{inner_problem} {
     if(n_out_inner < 1)
       throw std::invalid_argument("n_out_inner < 1");
@@ -546,7 +546,7 @@ void rescale_problem<comp_grad>::post_process
 
 template<bool comp_grad>
 rescale_shift_problem<comp_grad>::rescale_shift_problem
-  (arma::mat const &Sigma, arma::vec const &m, ghq_problem const &inner_problem):
+  (arma::mat const &Sigma, arma::vec const &m, quadrature_problem const &inner_problem):
   m{m}, Sigma_chol{arma::chol(Sigma)}, inner_problem{inner_problem} {
     if(n_out_inner < 1)
       throw std::invalid_argument("n_out_inner < 1");

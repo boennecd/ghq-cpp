@@ -7,10 +7,10 @@ Authors@R: c(
            comment = c(ORCID = "0000-0002-7182-1346")),
     person(given = "Ross", family = "Ihaka", role = "cph"),
     person(given = "R Core Team", email = "R-core@R-project.org", role = "cph"))
-Description: Provides C++ headers for fixed and adaptive Gauss-Hermite
-    quadrature. Approximates expectations with respect to multivariate
-    normal distributions. Includes integrands for mixed multinomial logit
-    models, mixed probit models, and expected survival.
+Description: Provides C++ headers for fixed and adaptive quadrature under
+    multivariate normal distributions. Supports tensor Gauss-Hermite rules
+    and Genz-Keister sparse grids. Includes integrands for mixed multinomial
+    logit models, mixed probit models, and expected survival.
 License: GPL (>= 3)
 Encoding: UTF-8
 Depends: R (>= 4.0.0)

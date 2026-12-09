@@ -6,7 +6,7 @@ using namespace quadLik;
 
 static simple_mem_stack<double> R_mem;
 
-ghq_data vecs_to_ghq_data(arma::vec const &weights, arma::vec const &nodes){
+hermite_rule_view vecs_to_ghq_data(arma::vec const &weights, arma::vec const &nodes){
   if(nodes.size() != weights.size())
     throw std::invalid_argument("nodes.size() != weights.size()");
   return { nodes.memptr(), weights.memptr(), nodes.size() };
@@ -52,10 +52,10 @@ double expected_survival_term_to_R
   std::vector<double> res;
   if(use_adaptive){
     adaptive_problem prob_adap(prob, R_mem);
-    res = ghq(ghq_data_pass, prob_adap, R_mem, target_size);
+    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
 
   } else
-    res = ghq(ghq_data_pass, prob, R_mem, target_size);
+    res = integrate(ghq_data_pass, prob, R_mem, target_size);
 
   return res[0];
 }
@@ -104,10 +104,10 @@ double mixed_mult_logit_term_to_R
   std::vector<double> res;
   if(use_adaptive){
     adaptive_problem prob_adap(prob, R_mem);
-    res = ghq(ghq_data_pass, prob_adap, R_mem, target_size);
+    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
 
   } else
-    res = ghq(ghq_data_pass, prob, R_mem, target_size);
+    res = integrate(ghq_data_pass, prob, R_mem, target_size);
 
   return res[0];
 }
@@ -131,10 +131,10 @@ Rcpp::NumericVector mixed_mult_logit_term_grad
   std::vector<double> res;
   if(use_adaptive){
     adaptive_problem prob_adap(prob, R_mem);
-    res = ghq(ghq_data_pass, prob_adap, R_mem, target_size);
+    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
 
   } else
-    res = ghq(ghq_data_pass, prob, R_mem, target_size);
+    res = integrate(ghq_data_pass, prob, R_mem, target_size);
 
   Rcpp::NumericVector out(res.size() - 1);
   std::copy(res.begin() + 1, res.end(), &out[0]);
@@ -168,10 +168,10 @@ double mixed_mult_logit_n_probit_term
   std::vector<double> res;
   if(use_adaptive){
     adaptive_problem prob_adap(prob_scaled, R_mem);
-    res = ghq(ghq_data_pass, prob_adap, R_mem, target_size);
+    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
 
   } else
-    res = ghq(ghq_data_pass, prob_scaled, R_mem, target_size);
+    res = integrate(ghq_data_pass, prob_scaled, R_mem, target_size);
 
   return res[0];
 }
