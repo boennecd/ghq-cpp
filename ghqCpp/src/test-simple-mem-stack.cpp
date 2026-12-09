@@ -16,6 +16,28 @@ static_assert(!std::is_move_constructible_v<guard_type>);
 } // namespace
 
 context("Scratch stack guards") {
+  test_that("Lexical scopes release only their own scratch on return or throw") {
+    stack_type mem;
+    auto caller = mem.get(1);
+    *caller = 42;
+    double *outer_slot, *inner_slot;
+    {
+      stack_type::scope outer(mem);
+      outer_slot = mem.get(1);
+      *outer_slot = 17;
+      try {
+        stack_type::scope inner(mem);
+        inner_slot = mem.get(1);
+        throw std::runtime_error("Unwind inner scratch");
+      } catch (std::runtime_error const &) {
+        expect_true(mem.get(1) == inner_slot);
+      }
+      expect_true(*outer_slot == 17);
+    }
+    expect_true(mem.get(1) == outer_slot);
+    expect_true(*caller == 42);
+  }
+
   test_that("Nested guards rewind to the enclosing mark") {
     stack_type mem;
     double * const first = mem.get(1);

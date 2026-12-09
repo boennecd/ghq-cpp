@@ -185,8 +185,16 @@ context("Tensor quadrature workspace") {
     ghqCpp::simple_mem_stack<double> mem;
     double *result = mem.get(1);
     hermite_rule rule(3);
+    double *next;
+    {
+      ghqCpp::simple_mem_stack<double>::scope probe(mem);
+      next = mem.get(1);
+    }
     ghqCpp::ghq(result, rule.data(), problem, mem);
     expect_true(std::abs(*result - 1.) < 1e-14);
+    ghqCpp::ghq(result, ghqCpp::genz_keister(1, 2), problem, mem);
+    expect_true(std::abs(*result - 1.) < 1e-14);
+    expect_true(mem.get(1) == next);
 
     ghqCpp::ghq_data empty{nullptr, nullptr, 0};
     CATCH_REQUIRE_THROWS_AS(ghqCpp::ghq(result, empty, problem, mem), std::invalid_argument);
@@ -195,27 +203,41 @@ context("Tensor quadrature workspace") {
 }
 
 context("Nested Genz-Keister quadrature") {
-  test_that("the level-two grid in two dimensions is a five-point cross") {
-    struct cross : ghqCpp::ghq_problem {
+  test_that("level three adds four corners to the level-two cross") {
+    struct node_indicators : ghqCpp::ghq_problem {
       size_t n_vars() const override { return 2; }
-      size_t n_out() const override { return 5; }
+      size_t n_out() const override { return 9; }
       void eval(double const *x, size_t n, double *out,
                 ghqCpp::simple_mem_stack<double> &) const override {
         double const a = std::sqrt(3.);
-        double const xs[] = {0, a, -a, 0, 0}, ys[] = {0, 0, 0, a, -a};
-        for(size_t j = 0; j < 5; ++j)
+        double const xs[] = {0, a, -a, 0, 0, a, a, -a, -a};
+        double const ys[] = {0, 0, 0, a, -a, a, -a, a, -a};
+        for(size_t j = 0; j < n_out(); ++j)
           for(size_t i = 0; i < n; ++i)
             out[i + n*j] = std::abs(x[i] - xs[j]) < 1e-14 &&
                            std::abs(x[n+i] - ys[j]) < 1e-14;
       }
     } problem;
     ghqCpp::simple_mem_stack<double> mem;
+    // Level two can refine one axis at a time.
     auto grid = ghqCpp::genz_keister(2, 2);
     expect_true(grid.n_points() == 5);
     auto mass = ghqCpp::ghq(grid, problem, mem);
     expect_true(std::abs(mass[0] - 1./3) < 1e-14);
     for(size_t i = 1; i < 5; ++i)
       expect_true(std::abs(mass[i] - 1./6) < 1e-14);
+    for(size_t i = 5; i < 9; ++i) expect_true(mass[i] == 0.);
+
+    // Level three can refine both axes. Multiply the 1D masses
+    // (1/6, 2/3, 1/6) to get the nine weights of this particular rule.
+    auto square = ghqCpp::genz_keister(2, 3);
+    expect_true(square.n_points() == 9);
+    mass = ghqCpp::ghq(square, problem, mem);
+    expect_true(std::abs(mass[0] - 4./9) < 1e-14);
+    for(size_t i = 1; i < 5; ++i)
+      expect_true(std::abs(mass[i] - 1./9) < 1e-14);
+    for(size_t i = 5; i < 9; ++i)
+      expect_true(std::abs(mass[i] - 1./36) < 1e-14);
   }
 
   test_that("all sign variants keep their coordinates and weights across batch boundaries") {

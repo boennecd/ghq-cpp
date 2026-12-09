@@ -74,7 +74,8 @@ struct ghq_problem {
     throw std::runtime_error("not implemented");
   }
 
-  /// possibly performs post-processing on the n_out() dimensional output
+  /// Optionally post-process the n_out() results. Preserve enclosing workspace
+  /// marks, as in eval().
   virtual void post_process
     (double *res, simple_mem_stack<double> &mem) const { }
 

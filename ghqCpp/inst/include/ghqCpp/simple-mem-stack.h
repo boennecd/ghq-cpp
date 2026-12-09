@@ -184,6 +184,23 @@ public:
     marks.emplace(cur_head);
   }
 
+  /// Own scratch allocated in a lexical block. Nested scopes restore their
+  /// own entry positions. While a scope is live, keep its stack alive and
+  /// never clear/reset the stack or pop the scope's mark by hand.
+  class [[nodiscard]] scope {
+    simple_mem_stack &mem;
+  public:
+    explicit scope(simple_mem_stack &mem) : mem(mem) {
+      mem.marks.push(mem.cur_head);
+    }
+    scope(scope const &) = delete;
+    scope &operator=(scope const &) = delete;
+    ~scope() {
+      mem.cur_head = mem.marks.top();
+      mem.marks.pop();
+    }
+  };
+
   /// turn back the memory to the previous mark or the start if there is not any
   void reset_to_mark() {
     if(!marks.empty())

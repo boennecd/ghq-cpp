@@ -48,8 +48,8 @@ public:
       return;
     size_t const capacity = std::min(grid.batch_size, grid.n_points());
     detail::check_sparse_batch(grid.dimension, outputs, capacity);
+    simple_mem_stack<double>::scope integration_memory(mem);
     double *outs = mem.get(capacity * outputs);
-    auto marker = mem.set_mark_raii();
     std::fill_n(res, outputs, 0.);
     for(size_t start = 0; start < grid.n_points();) {
       size_t const n = std::min(capacity, grid.n_points() - start);

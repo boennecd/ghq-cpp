@@ -163,7 +163,7 @@ inline void accumulate_batch(double *res, size_t n_res, double *outs,
                              size_t n_points, double const *points, double const *weights,
                              ghq_problem const &problem, simple_mem_stack<double> &mem) {
   {
-    auto callback_memory = mem.set_mark_raii();
+    simple_mem_stack<double>::scope callback_memory(mem);
     problem.eval(points, n_points, outs, mem);
   }
 
@@ -186,8 +186,8 @@ inline void ghq_inner(size_t lvl, size_t idx_fix, size_t n_points, size_t n_vars
   }
 
   // we have to go through all the configurations recursively
+  simple_mem_stack<double>::scope level_memory(mem);
   double * const __restrict__ weights_scaled{mem.get(n_points)};
-  auto mem_marker = mem.set_mark_raii();
 
   size_t const n_nodes{dat.n_nodes};
   for(size_t j  = 0; j < n_nodes; ++j){
@@ -214,6 +214,7 @@ inline void visit_tensor_batches(ghq_data const &ghq_data_in, size_t n_vars, siz
   for(; n_points * n_nodes < target_size && idx_fix < n_vars; ++idx_fix)
     n_points *= n_nodes;
 
+  simple_mem_stack<double>::scope batch_memory(mem);
   // get the memory we need
   double * const points
     {mem.get(2 * n_nodes + n_points * (1 + n_vars + n_out))},
@@ -221,8 +222,6 @@ inline void visit_tensor_batches(ghq_data const &ghq_data_in, size_t n_vars, siz
          * const weights{outs + n_points * n_out},
          * const ghq_nodes{weights + n_points},
          * const ghq_weigths{ghq_nodes + n_nodes};
-
-  auto mem_marker = mem.set_mark_raii();
 
   // initialize the objects before the computation
   std::fill(weights, weights + n_points, 1);
@@ -253,7 +252,7 @@ inline void ghq(double * __restrict__ res, ghq_data const &rule, ghq_problem con
   auto const n_vars = problem.n_vars();
   if(rule.n_nodes == 0 || n_vars == 0)
     throw std::invalid_argument("Supply at least one node and one variable");
-  auto caller_memory = mem.set_mark_raii();
+  simple_mem_stack<double>::scope caller_memory(mem);
   std::fill_n(res, n_out, 0.);
   detail::visit_tensor_batches(rule, n_vars, n_out, mem, target_size,
     [&](double const *points, double const *weights, size_t n, double *outs) {

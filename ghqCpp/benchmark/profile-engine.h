@@ -63,7 +63,7 @@ Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &l
         switch(stage_id) {
           case 0: { adaptive_problem fit(model, mem); observe(&fit, &fit); break; }
           case 1:
-            detail::visit_tensor_batches(tensor, model.n_vars(), model.n_out(), mem, 128,
+            detail::visit_tensor_batches(tensor, model.n_vars(), model.n_out(), mem, default_batch_size,
               [](double const *x, double const *w, size_t, double *) { observe(x, w); });
             break;
           case 2: { auto g = genz_keister(model.n_vars(), k); observe(&g, &g); break; }

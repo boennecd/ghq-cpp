@@ -21,6 +21,8 @@
   points.
 - Run the C++ tests during `R CMD check`. The tests include comparisons
   with direct Monte Carlo estimates.
+- Tensor and sparse integration now release scratch on scope exit and restore
+  the caller’s allocation position, including when a callback throws.
 - Keep each scratch memory guard in a named variable. The guard cannot
   be copied. The compiler can warn if you discard it.
 - Remove the bivariate normal examples and the bundled Fortran routine.
