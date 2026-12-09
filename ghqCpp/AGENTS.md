@@ -23,10 +23,6 @@
 
 - Own new scratch allocations with a named `simple_mem_stack<T>::scope`
   declared before the allocations. Each scope restores its own entry cursor.
-- At the next sharpen-the-saw review, audit legacy `set_mark_raii()` users
-  and public manual mark operations. The old guard rewinds to the enclosing
-  mark. Check caller-owned buffers, nested callbacks and unwinding before
-  migrating each site or retiring the legacy API.
 
 ## Thread safety
 
