@@ -73,15 +73,12 @@ inline derivative_check_result check_adaptive_ghq(
   adaptive_problem::mode_problem mode(problem, mem);
   std::vector<derivative_evaluator> evaluate{
     [&](double const *x, double *out){
-      auto marker = mem.set_mark_raii();
       out[0] = mode.func(x);
     },
     [&](double const *x, double *out){
-      auto marker = mem.set_mark_raii();
       mode.grad(x, out);
     },
     [&](double const *x, double *out){
-      auto marker = mem.set_mark_raii();
       mode.hess(x, out);
     }
   };
@@ -90,7 +87,7 @@ inline derivative_check_result check_adaptive_ghq(
   double const nan = std::numeric_limits<double>::quiet_NaN();
   std::vector<double> values(problem.n_out());
   auto eval_objective = [&](double const *x, double *out){
-    auto marker = mem.set_mark_raii();
+    simple_mem_stack<double>::scope scratch(mem);
     std::fill(values.begin(), values.end(), nan);
     problem.eval(x, 1, values.data(), mem);
     out[0] = std::inner_product(x, x + n, x, 0.) / 2 -
@@ -127,11 +124,8 @@ inline derivative_check_result check_adaptive_ghq(
     compare(derivative_check_reference::quadrature_integrand,
             0, 0, objective, quadrature_objective);
     std::vector<double> gradient(n, nan);
-    {
-      auto marker = mem.set_mark_raii();
-      compare(derivative_check_reference::mode_objective,
-              0, 0, mode.grad(point.data(), gradient.data()), objective);
-    }
+    compare(derivative_check_reference::mode_objective,
+            0, 0, mode.grad(point.data(), gradient.data()), objective);
     auto const quadrature_gradient = numerical_jacobian(point, 1, eval_objective, step);
     for(std::size_t i = 0; i < n; ++i)
       compare(derivative_check_reference::quadrature_integrand,

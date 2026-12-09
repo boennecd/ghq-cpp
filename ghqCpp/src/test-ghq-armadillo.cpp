@@ -1,4 +1,4 @@
-#include <ghqCpp/ghq-armadillo.h>
+#include <ghqCpp/rcpp-rule.h>
 #include <ghqCpp/derivative-check.h>
 #include <testthat.h>
 
@@ -67,6 +67,39 @@ protected:
 }
 
 context("Armadillo quadrature interface") {
+  test_that("rescaling isolates a legacy callback that rewinds and throws") {
+    struct legacy_problem : ghq_problem {
+      bool fail = false;
+      size_t n_vars() const override { return 1; }
+      size_t n_out() const override { return 1; }
+      void eval(double const *x, size_t n, double *out,
+                simple_mem_stack<double> &mem) const override {
+        mem.reset_to_mark();
+        std::fill_n(mem.get(n), n, -1.);
+        if(fail) throw std::runtime_error("callback failed");
+        std::copy_n(x, n, out);
+      }
+    } legacy;
+    arma::mat covariance(1, 1, arma::fill::value(4.));
+    rescale_problem<> model(covariance, legacy);
+    simple_mem_stack<double> mem;
+    double *input = mem.get(1);
+    *input = 3.;
+    double out;
+    double *next;
+    {
+      simple_mem_stack<double>::scope probe(mem);
+      next = mem.get(1);
+    }
+    legacy.fail = true;
+    CATCH_REQUIRE_THROWS_AS(model.eval(input, 1, &out, mem), std::runtime_error);
+    legacy.fail = false;
+    model.eval(input, 1, &out, mem);
+    expect_true(*input == 3.);
+    expect_true(out == 6.);
+    expect_true(mem.get(1) == next);
+  }
+
   test_that("the checked interface borrows points and returns results") {
     gaussian_problem problem;
     simple_mem_stack<double> mem;
@@ -179,6 +212,19 @@ context("Armadillo quadrature interface") {
 }
 
 context("Armadillo dimension limits") {
+  test_that("R rules borrow list-owned buffers and check tensor dimensions") {
+    gaussian_problem problem;
+    simple_mem_stack<double> mem;
+    Rcpp::List const rule = Rcpp::List::create(
+      Rcpp::_["x"] = Rcpp::NumericVector::create(0.),
+      Rcpp::_["w"] = Rcpp::NumericVector::create(std::sqrt(arma::datum::pi)));
+    Rcpp::List const invalid = Rcpp::List::create(
+      rule);
+    CATCH_REQUIRE_THROWS_AS(integrate_r_rule(invalid, problem, mem), std::invalid_argument);
+    problem.variable_count = 513;
+    CATCH_REQUIRE_THROWS_AS(integrate_r_rule(rule, problem, mem), std::invalid_argument);
+  }
+
   test_that("quadrature checks batch shapes before allocating") {
     if constexpr(sizeof(arma::uword) == 4 && sizeof(size_t) > 4)
       CATCH_REQUIRE_THROWS_AS(

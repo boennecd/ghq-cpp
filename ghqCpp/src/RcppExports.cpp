@@ -79,6 +79,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// mixed_probit_example
+double mixed_probit_example(double s, double eta, arma::vec const& z, arma::vec const& nodes, arma::vec const& weights, bool use_armadillo);
+RcppExport SEXP _ghqCpp_mixed_probit_example(SEXP sSEXP, SEXP etaSEXP, SEXP zSEXP, SEXP nodesSEXP, SEXP weightsSEXP, SEXP use_armadilloSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< double >::type s(sSEXP);
+    Rcpp::traits::input_parameter< double >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< arma::vec const& >::type z(zSEXP);
+    Rcpp::traits::input_parameter< arma::vec const& >::type nodes(nodesSEXP);
+    Rcpp::traits::input_parameter< arma::vec const& >::type weights(weightsSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_armadillo(use_armadilloSEXP);
+    rcpp_result_gen = Rcpp::wrap(mixed_probit_example(s, eta, z, nodes, weights, use_armadillo));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 RcppExport SEXP run_testthat_tests(SEXP);
 
@@ -87,6 +102,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_ghqCpp_mixed_mult_logit_term_to_R", (DL_FUNC) &_ghqCpp_mixed_mult_logit_term_to_R, 7},
     {"_ghqCpp_mixed_mult_logit_term_grad", (DL_FUNC) &_ghqCpp_mixed_mult_logit_term_grad, 7},
     {"_ghqCpp_mixed_mult_logit_n_probit_term", (DL_FUNC) &_ghqCpp_mixed_mult_logit_n_probit_term, 10},
+    {"_ghqCpp_mixed_probit_example", (DL_FUNC) &_ghqCpp_mixed_probit_example, 6},
     {"run_testthat_tests", (DL_FUNC) &run_testthat_tests, 1},
     {NULL, NULL, 0}
 };

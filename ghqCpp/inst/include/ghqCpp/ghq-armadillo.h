@@ -66,6 +66,17 @@ inline void check_ghq_workspace(std::uintmax_t const n_nodes,
   check_arma_shape(n_points, n_out);
 }
 
+inline void check_tensor_dimensions(size_t n_nodes, size_t n_vars, size_t n_out,
+                                    size_t target_size) {
+  check_arma_shape(n_out, 1);
+  constexpr auto max_blas_size = std::numeric_limits<std::int32_t>::max();
+  if(n_nodes > max_blas_size || n_out > max_blas_size ||
+     n_vars > max_blas_size || target_size > max_blas_size)
+    throw std::invalid_argument("The quadrature dimensions exceed BLAS limits");
+  if(n_out > 0)
+    check_ghq_workspace(n_nodes, n_vars, n_out, target_size);
+}
+
 inline void check_point(ghq_problem const &problem, arma::vec const &point) {
   if(point.n_elem != problem.n_vars())
     throw std::invalid_argument("The point length must equal n_vars()");
@@ -79,6 +90,7 @@ inline arma::mat eval(ghq_problem const &problem, arma::mat const &points,
   auto const n_out = problem.n_out();
   detail::check_eval_dimensions(problem, points, n_out);
   arma::mat result(points.n_rows, n_out, arma::fill::none);
+  simple_mem_stack<double>::scope scratch(mem);
   if(points.n_rows > 0)
     problem.eval(points.memptr(), points.n_rows, result.memptr(), mem);
   return result;
@@ -87,6 +99,7 @@ inline arma::mat eval(ghq_problem const &problem, arma::mat const &points,
 inline double log_integrand(ghq_problem const &problem, arma::vec const &point,
                             simple_mem_stack<double> &mem) {
   detail::check_point(problem, point);
+  simple_mem_stack<double>::scope scratch(mem);
   return problem.log_integrand(point.memptr(), mem);
 }
 
@@ -95,6 +108,7 @@ inline log_integrand_gradient log_integrand_grad(
     simple_mem_stack<double> &mem) {
   detail::check_point(problem, point);
   arma::vec gradient(point.n_elem, arma::fill::none);
+  simple_mem_stack<double>::scope scratch(mem);
   double const value = problem.log_integrand_grad(
     point.memptr(), gradient.memptr(), mem);
   return {value, std::move(gradient)};
@@ -106,6 +120,7 @@ inline arma::mat log_integrand_hess(ghq_problem const &problem,
   detail::check_point(problem, point);
   detail::check_arma_shape(point.n_elem, point.n_elem);
   arma::mat hessian(point.n_elem, point.n_elem, arma::fill::none);
+  simple_mem_stack<double>::scope scratch(mem);
   problem.log_integrand_hess(point.memptr(), hessian.memptr(), mem);
   return hessian;
 }
@@ -117,6 +132,7 @@ inline arma::vec post_process(ghq_problem const &problem,
   if(result.n_elem != problem.n_out())
     throw std::invalid_argument("The result length must equal n_out()");
   arma::vec output(result);
+  simple_mem_stack<double>::scope scratch(mem);
   problem.post_process(output.memptr(), mem);
   return output;
 }
@@ -125,18 +141,12 @@ inline arma::vec post_process(ghq_problem const &problem,
 /// The problem can have up to 512 variables.
 inline arma::vec ghq(arma::vec const &nodes, arma::vec const &weights,
                      ghq_problem const &problem, simple_mem_stack<double> &mem,
-                     size_t const target_size = 128) {
+                     size_t const target_size = default_batch_size) {
   if(nodes.is_empty() || nodes.n_elem != weights.n_elem)
     throw std::invalid_argument("Supply a nonempty rule with one weight per node");
   auto const n_out = problem.n_out();
   auto const n_vars = problem.n_vars();
-  detail::check_arma_shape(n_out, 1);
-  constexpr auto max_blas_size = std::numeric_limits<std::int32_t>::max();
-  if(nodes.n_elem > max_blas_size || n_out > max_blas_size ||
-     n_vars > max_blas_size || target_size > max_blas_size)
-    throw std::invalid_argument("The quadrature dimensions exceed BLAS limits");
-  if(n_out > 0)
-    detail::check_ghq_workspace(nodes.n_elem, n_vars, n_out, target_size);
+  detail::check_tensor_dimensions(nodes.n_elem, n_vars, n_out, target_size);
   arma::vec result(n_out, arma::fill::none);
   ghq(result.memptr(), {nodes.memptr(), weights.memptr(), nodes.n_elem},
       problem, mem, target_size);
@@ -190,6 +200,7 @@ private:
   // view. Keep the view const because the source buffer can be read-only.
   void eval(double const *points, size_t const n_points, double *outs,
             simple_mem_stack<double> &mem) const final {
+    simple_mem_stack<double>::scope callback_memory(mem);
     auto const n_columns = n_vars();
     auto const n_outputs = n_out();
     detail::check_arma_shape(n_points, n_columns);
@@ -204,6 +215,7 @@ private:
 
   double log_integrand(double const *point,
                        simple_mem_stack<double> &mem) const final {
+    simple_mem_stack<double>::scope callback_memory(mem);
     auto const n = n_vars();
     detail::check_arma_shape(n, 1);
     arma::vec const view(const_cast<double *>(point), n, false, true);
@@ -212,6 +224,7 @@ private:
 
   double log_integrand_grad(double const *point, double *gradient,
                             simple_mem_stack<double> &mem) const final {
+    simple_mem_stack<double>::scope callback_memory(mem);
     auto const n = n_vars();
     detail::check_arma_shape(n, 1);
     arma::vec const view(const_cast<double *>(point), n, false, true);
@@ -225,6 +238,7 @@ private:
 
   void log_integrand_hess(double const *point, double *hessian,
                          simple_mem_stack<double> &mem) const final {
+    simple_mem_stack<double>::scope callback_memory(mem);
     auto const n = n_vars();
     detail::check_arma_shape(n, n);
     arma::vec const view(const_cast<double *>(point), n, false, true);
@@ -236,6 +250,7 @@ private:
   }
 
   void post_process(double *result, simple_mem_stack<double> &mem) const final {
+    simple_mem_stack<double>::scope callback_memory(mem);
     auto const n = n_out();
     detail::check_arma_shape(n, 1);
     arma::vec const view(result, n, false, true);
@@ -257,6 +272,7 @@ inline arma::mat eval(arma_problem const &problem, arma::mat const &points,
 
   arma::mat const view(const_cast<double *>(points.memptr()),
                        points.n_rows, points.n_cols, false, true);
+  simple_mem_stack<double>::scope scratch(mem);
   arma::mat result = problem.eval(view, mem);
   detail::check_eval_result(result, points.n_rows, n_out);
   // mem_state == 0 means the matrix manages its own memory.
