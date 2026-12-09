@@ -21,6 +21,9 @@
   points.
 - Run the C++ tests during `R CMD check`. The tests include comparisons
   with direct Monte Carlo estimates.
+- Built-in integrands, adaptive fitting, derivative checks and R entry points
+  now use lexical scratch scopes. Legacy mark functions retain their existing
+  behavior for downstream C++ callers.
 - Tensor and sparse integration now release scratch on scope exit and restore
   the caller’s allocation position, including when a callback throws.
 - Keep each scratch memory guard in a named variable. The guard cannot

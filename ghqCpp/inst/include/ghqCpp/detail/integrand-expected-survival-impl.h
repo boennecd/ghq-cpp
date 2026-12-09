@@ -17,10 +17,10 @@ template<bool comp_grad>
 void expected_survival_term<comp_grad>::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   size_t const n_lps = M.n_rows;
   double * const __restrict__ lps{comp_grad ? outs + n_points
                                             : mem.get(n_lps * n_points)};
-  auto mem_mark = mem.set_mark_raii();
 
   // add the offset
   for(size_t i = 0; i < n_lps; ++i)
@@ -77,6 +77,7 @@ void expected_survival_term<comp_grad>::eval
 template<bool comp_grad>
 double expected_survival_term<comp_grad>::log_integrand
   (double const *point, simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   size_t const n_lps = M.n_rows;
   double * const __restrict__ lp{mem.get(n_lps)};
   std::copy(eta.begin(), eta.end(), lp);
@@ -101,6 +102,7 @@ template<bool comp_grad>
 double expected_survival_term<comp_grad>::log_integrand_grad
   (double const *point, double * __restrict__ grad,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   size_t const n_lps = M.n_rows;
   double * const __restrict__ lp{mem.get(n_lps)};
   std::copy(eta.begin(), eta.end(), lp);
@@ -135,6 +137,7 @@ double expected_survival_term<comp_grad>::log_integrand_grad
 template<bool comp_grad>
 void expected_survival_term<comp_grad>::log_integrand_hess
   (double const *point, double *hess, simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   size_t const n_lps = M.n_rows;
   double * const __restrict__ lp{mem.get(n_lps)};
   std::copy(eta.begin(), eta.end(), lp);

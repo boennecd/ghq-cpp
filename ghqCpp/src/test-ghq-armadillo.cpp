@@ -67,6 +67,39 @@ protected:
 }
 
 context("Armadillo quadrature interface") {
+  test_that("rescaling isolates a legacy callback that rewinds and throws") {
+    struct legacy_problem : ghq_problem {
+      bool fail = false;
+      size_t n_vars() const override { return 1; }
+      size_t n_out() const override { return 1; }
+      void eval(double const *x, size_t n, double *out,
+                simple_mem_stack<double> &mem) const override {
+        mem.reset_to_mark();
+        std::fill_n(mem.get(n), n, -1.);
+        if(fail) throw std::runtime_error("callback failed");
+        std::copy_n(x, n, out);
+      }
+    } legacy;
+    arma::mat covariance(1, 1, arma::fill::value(4.));
+    rescale_problem<> model(covariance, legacy);
+    simple_mem_stack<double> mem;
+    double *input = mem.get(1);
+    *input = 3.;
+    double out;
+    double *next;
+    {
+      simple_mem_stack<double>::scope probe(mem);
+      next = mem.get(1);
+    }
+    legacy.fail = true;
+    CATCH_REQUIRE_THROWS_AS(model.eval(input, 1, &out, mem), std::runtime_error);
+    legacy.fail = false;
+    model.eval(input, 1, &out, mem);
+    expect_true(*input == 3.);
+    expect_true(out == 6.);
+    expect_true(mem.get(1) == next);
+  }
+
   test_that("the checked interface borrows points and returns results") {
     gaussian_problem problem;
     simple_mem_stack<double> mem;

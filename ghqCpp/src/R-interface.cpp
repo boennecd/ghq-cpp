@@ -43,7 +43,7 @@ double expected_survival_term_to_R
    arma::mat const &M, arma::mat const &Sigma, arma::vec const &weights,
    arma::vec const &nodes, size_t const target_size = 128,
    bool const use_adaptive = true){
-  R_mem.reset();
+  simple_mem_stack<double>::scope scratch(R_mem);
   expected_survival_term<false> surv_term(eta, ws, M);
   rescale_problem<false> prob(Sigma, surv_term);
 
@@ -94,7 +94,7 @@ double mixed_mult_logit_term_to_R
    arma::uvec const &which_category, arma::vec const &weights,
    arma::vec const &nodes, size_t const target_size = 128,
    bool const use_adaptive = true){
-  R_mem.reset();
+  simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit_term(eta, which_category);
   rescale_problem<false> prob(Sigma, logit_term);
@@ -121,7 +121,7 @@ Rcpp::NumericVector mixed_mult_logit_term_grad
    arma::uvec const &which_category, arma::vec const &weights,
    arma::vec const &nodes, size_t const target_size = 128,
    bool const use_adaptive = true){
-  R_mem.reset();
+  simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<true> logit_term(eta, which_category);
   rescale_problem<false> prob(Sigma, logit_term);
@@ -156,7 +156,7 @@ double mixed_mult_logit_n_probit_term
    arma::mat const &Sigma, arma::vec const &z, arma::vec const &weights,
    arma::vec const &nodes, size_t const target_size = 128,
    bool const use_adaptive = true){
-  R_mem.reset();
+  simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit(eta, which_category);
   mixed_probit_term<false> probit(s, eta_probit, z);

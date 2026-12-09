@@ -20,6 +20,7 @@ template<bool comp_grad>
 void mixed_mult_logit_term<comp_grad>::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   size_t const columns = eta.n_cols * n_vars();
   double * const denoms = mem.get(n_points * eta.n_cols);
   // For gradients each exponential already occupies its final output column.
@@ -80,6 +81,7 @@ void mixed_mult_logit_term<comp_grad>::eval
 template<bool comp_grad>
 double mixed_mult_logit_term<comp_grad>::log_integrand
   (double const *point, simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   double * const __restrict__ lp{mem.get(n_vars())};
 
   double out{};
@@ -104,6 +106,7 @@ template<bool comp_grad>
 double mixed_mult_logit_term<comp_grad>::log_integrand_grad
   (double const *point, double * __restrict__ grad,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   double * const __restrict__ lp{mem.get(2 * n_vars())},
          * const __restrict__ lp_exp{lp + n_vars()};
 
@@ -137,6 +140,7 @@ template<bool comp_grad>
 void mixed_mult_logit_term<comp_grad>::log_integrand_hess
   (double const *point, double *hess,
  simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   double * const __restrict__ lp_exp{mem.get(n_vars())};
 
   std::fill(hess, hess + n_vars() * n_vars(), 0);

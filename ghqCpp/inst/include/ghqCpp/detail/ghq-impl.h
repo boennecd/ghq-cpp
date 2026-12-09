@@ -14,12 +14,14 @@ inline double adaptive_problem::mode_problem::func(double const *val){
   for(PSQN::psqn_uint i = 0; i < size(); ++i)
     out += val[i] * val[i];
   out /= 2;
+  simple_mem_stack<double>::scope callback_memory(mem);
   out -= problem.log_integrand(val, mem);
   return out;
 }
 
 inline double adaptive_problem::mode_problem::grad
   (double const * __restrict__ val, double * __restrict__ gr){
+  simple_mem_stack<double>::scope callback_memory(mem);
   double const out{-problem.log_integrand_grad(val, gr, mem)};
   std::for_each(gr, gr + size(), [](double &res){ res *= -1; });
 
@@ -34,6 +36,7 @@ inline double adaptive_problem::mode_problem::grad
 }
 
 inline void adaptive_problem::mode_problem::hess(double const *val, double *out){
+  simple_mem_stack<double>::scope callback_memory(mem);
   problem.log_integrand_hess(val, out, mem);
   size_t const n = size();
   std::transform(out, out + n * n, out, [](double x){ return -x; });
@@ -50,8 +53,9 @@ inline adaptive_problem::adaptive_problem
     mode_problem my_mode_problem(problem, mem);
     mu.zeros(n_vars());
 
+    simple_mem_stack<double>::scope scratch(mem);
     double *bfgs_mem{mem.get(PSQN::bfgs_n_wmem(n_vars()))};
-    auto bfgs_marker = mem.set_mark_raii();
+
     auto res = PSQN::bfgs
       (my_mode_problem, mu.memptr(), bfgs_mem, rel_eps, max_it, c1, c2, 0L,
        gr_tol);
@@ -86,6 +90,7 @@ inline void adaptive_problem::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
   /// transform the points
+  simple_mem_stack<double>::scope scratch(mem);
   double * const __restrict__
     points_trans{mem.get(n_vars() * n_points + n_points)};
   double * const __restrict__ fac{points_trans + n_vars() * n_points};
@@ -108,7 +113,8 @@ inline void adaptive_problem::eval
        [&](double &lhs){ lhs += mu[j]; });
 
   // evaluate the inner part
-  auto mem_marker = mem.set_mark_raii(); // problem may turn back mem
+
+  simple_mem_stack<double>::scope callback_memory(mem);
   problem.eval(points_trans, n_points, outs, mem);
 
   // add the additional weight
@@ -132,6 +138,7 @@ inline void adaptive_problem::eval
 
 inline void adaptive_problem::post_process
   (double *res, simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope callback_memory(mem);
   problem.post_process(res, mem);
 }
 
@@ -278,9 +285,10 @@ inline combined_problem::combined_problem
 inline void combined_problem::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   double * const __restrict__ scales{mem.get(n_points * (1 + n_out_inner))},
          * const __restrict__ outs_inner{scales + n_points};
-  auto mem_marker = mem.set_mark_raii();
+
 
   // call eval on each of the problems while setting the value of the integrand
   double * const integrands{outs};
@@ -290,6 +298,7 @@ inline void combined_problem::eval
     double * outs_inner_p{outs_inner};
     size_t pi{};
     for(auto p : problems){
+      simple_mem_stack<double>::scope callback_memory(mem);
       p->eval(points, n_points, outs_inner_p, mem);
 
       for(size_t i = 0; i < n_points; ++i)
@@ -320,20 +329,24 @@ inline void combined_problem::eval
 inline double combined_problem::log_integrand
   (double const *point, simple_mem_stack<double> &mem) const {
   double out{};
-  for(auto p : problems)
+  for(auto p : problems) {
+    simple_mem_stack<double>::scope callback_memory(mem);
     out += p->log_integrand(point, mem);
+  }
   return out;
 }
 
 inline double combined_problem::log_integrand_grad
   (double const *point, double * __restrict__ grad,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   double * const grad_inner{mem.get(n_vars())};
-  auto mem_marker = mem.set_mark_raii();
+
 
   std::fill(grad, grad + n_vars(), 0);
   double out{};
   for(auto p : problems){
+    simple_mem_stack<double>::scope callback_memory(mem);
     out += p->log_integrand_grad(point, grad_inner, mem);
     for(size_t i = 0; i < n_vars(); ++i)
       grad[i] += grad_inner[i];
@@ -345,11 +358,13 @@ inline void combined_problem::log_integrand_hess
   (double const *point, double *hess,
    simple_mem_stack<double> &mem) const {
   size_t const n_vars_sq{n_vars() * n_vars()};
+  simple_mem_stack<double>::scope scratch(mem);
   double * const hess_inner{mem.get(n_vars_sq)};
-  auto mem_marker = mem.set_mark_raii();
+
 
   std::fill(hess, hess + n_vars_sq, 0);
   for(auto p : problems){
+    simple_mem_stack<double>::scope callback_memory(mem);
     p->log_integrand_hess(point, hess_inner, mem);
     for(size_t i = 0; i < n_vars_sq; ++i)
       hess[i] += hess_inner[i];
@@ -366,10 +381,12 @@ inline void combined_problem::post_process
     if(p_n_out < 2)
       continue;
 
+    simple_mem_stack<double>::scope scratch(mem);
     double * const cp{mem.get(p_n_out)};
-    auto cp_marker = mem.set_mark_raii();
+
     cp[0] = integral;
     std::copy(res, res + p_n_out - 1, cp + 1);
+    simple_mem_stack<double>::scope callback_memory(mem);
     p->post_process(cp, mem);
 
     if(cp[0] != integral)
@@ -393,8 +410,9 @@ template<bool comp_grad>
 void rescale_problem<comp_grad>::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   double * const __restrict__ us{mem.get(n_points * n_vars())};
-  auto mem_marker = mem.set_mark_raii();
+
 
   // do the matrix product points.chol(Sigma)
   std::copy(points, points + n_points * n_vars(), us);
@@ -407,6 +425,7 @@ void rescale_problem<comp_grad>::eval
        us, &m);
   }
 
+  simple_mem_stack<double>::scope callback_memory(mem);
   inner_problem.eval(us, n_points, outs, mem);
 
   if constexpr(comp_grad){
@@ -442,8 +461,10 @@ double * rescale_problem<comp_grad>::rescale
 template<bool comp_grad>
 double rescale_problem<comp_grad>::log_integrand
   (double const *point, simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   auto u = rescale(point, mem);
-  auto mem_marker = mem.set_mark_raii();
+
+  simple_mem_stack<double>::scope callback_memory(mem);
   return inner_problem.log_integrand(u, mem);
 }
 
@@ -451,8 +472,10 @@ template<bool comp_grad>
 double rescale_problem<comp_grad>::log_integrand_grad
   (double const *point, double * __restrict__ gr,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   auto u = rescale(point, mem);
-  auto mem_marker = mem.set_mark_raii();
+
+  simple_mem_stack<double>::scope callback_memory(mem);
   double const out{inner_problem.log_integrand_grad(u, gr, mem)};
 
   // compute gr <- Sigma_chol.gr
@@ -472,8 +495,10 @@ template<bool comp_grad>
 void rescale_problem<comp_grad>::log_integrand_hess
   (double const *point, double * __restrict__ hess,
    simple_mem_stack<double>&mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   auto u = rescale(point, mem);
-  auto mem_marker = mem.set_mark_raii();
+
+  simple_mem_stack<double>::scope callback_memory(mem);
   inner_problem.log_integrand_hess(u, hess, mem);
 
   // compute hess <- Sigma_chol.hess.Sigma_chol^T
@@ -493,6 +518,7 @@ void rescale_problem<comp_grad>::log_integrand_hess
 template<bool comp_grad>
 void rescale_problem<comp_grad>::post_process
   (double *res, simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope callback_memory(mem);
   inner_problem.post_process(res, mem);
   if constexpr(!comp_grad)
     return;
@@ -534,8 +560,9 @@ template<bool comp_grad>
 void rescale_shift_problem<comp_grad>::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   double * const __restrict__ us{mem.get(n_points * n_vars())};
-  auto mem_marker = mem.set_mark_raii();
+
 
   // do the matrix product points.chol(Sigma)
   std::copy(points, points + n_points * n_vars(), us);
@@ -552,6 +579,7 @@ void rescale_shift_problem<comp_grad>::eval
     for(size_t i = 0; i < n_points; ++i)
       us[i + j * n_points] += m[j];
 
+  simple_mem_stack<double>::scope callback_memory(mem);
   inner_problem.eval(us, n_points, outs, mem);
 
   if constexpr(comp_grad){
@@ -597,8 +625,10 @@ double * rescale_shift_problem<comp_grad>::rescale_center
 template<bool comp_grad>
 double rescale_shift_problem<comp_grad>::log_integrand
   (double const *point, simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   auto u = rescale_center(point, mem);
-  auto mem_marker = mem.set_mark_raii();
+
+  simple_mem_stack<double>::scope callback_memory(mem);
   return inner_problem.log_integrand(u, mem);
 }
 
@@ -606,8 +636,10 @@ template<bool comp_grad>
 double rescale_shift_problem<comp_grad>::log_integrand_grad
   (double const *point, double * __restrict__ gr,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   auto u = rescale_center(point, mem);
-  auto mem_marker = mem.set_mark_raii();
+
+  simple_mem_stack<double>::scope callback_memory(mem);
   double const out{inner_problem.log_integrand_grad(u, gr, mem)};
 
   // compute gr <- Sigma_chol.gr
@@ -627,8 +659,10 @@ template<bool comp_grad>
 void rescale_shift_problem<comp_grad>::log_integrand_hess
   (double const *point, double * __restrict__ hess,
    simple_mem_stack<double>&mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   auto u = rescale_center(point, mem);
-  auto mem_marker = mem.set_mark_raii();
+
+  simple_mem_stack<double>::scope callback_memory(mem);
   inner_problem.log_integrand_hess(u, hess, mem);
 
   // compute hess <- Sigma_chol.hess.Sigma_chol^T
@@ -648,6 +682,7 @@ void rescale_shift_problem<comp_grad>::log_integrand_hess
 template<bool comp_grad>
 void rescale_shift_problem<comp_grad>::post_process
   (double *res, simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope callback_memory(mem);
   inner_problem.post_process(res, mem);
   if constexpr(!comp_grad)
     return;

@@ -90,6 +90,7 @@ inline arma::mat eval(ghq_problem const &problem, arma::mat const &points,
   auto const n_out = problem.n_out();
   detail::check_eval_dimensions(problem, points, n_out);
   arma::mat result(points.n_rows, n_out, arma::fill::none);
+  simple_mem_stack<double>::scope scratch(mem);
   if(points.n_rows > 0)
     problem.eval(points.memptr(), points.n_rows, result.memptr(), mem);
   return result;
@@ -98,6 +99,7 @@ inline arma::mat eval(ghq_problem const &problem, arma::mat const &points,
 inline double log_integrand(ghq_problem const &problem, arma::vec const &point,
                             simple_mem_stack<double> &mem) {
   detail::check_point(problem, point);
+  simple_mem_stack<double>::scope scratch(mem);
   return problem.log_integrand(point.memptr(), mem);
 }
 
@@ -106,6 +108,7 @@ inline log_integrand_gradient log_integrand_grad(
     simple_mem_stack<double> &mem) {
   detail::check_point(problem, point);
   arma::vec gradient(point.n_elem, arma::fill::none);
+  simple_mem_stack<double>::scope scratch(mem);
   double const value = problem.log_integrand_grad(
     point.memptr(), gradient.memptr(), mem);
   return {value, std::move(gradient)};
@@ -117,6 +120,7 @@ inline arma::mat log_integrand_hess(ghq_problem const &problem,
   detail::check_point(problem, point);
   detail::check_arma_shape(point.n_elem, point.n_elem);
   arma::mat hessian(point.n_elem, point.n_elem, arma::fill::none);
+  simple_mem_stack<double>::scope scratch(mem);
   problem.log_integrand_hess(point.memptr(), hessian.memptr(), mem);
   return hessian;
 }
@@ -128,6 +132,7 @@ inline arma::vec post_process(ghq_problem const &problem,
   if(result.n_elem != problem.n_out())
     throw std::invalid_argument("The result length must equal n_out()");
   arma::vec output(result);
+  simple_mem_stack<double>::scope scratch(mem);
   problem.post_process(output.memptr(), mem);
   return output;
 }
@@ -195,6 +200,7 @@ private:
   // view. Keep the view const because the source buffer can be read-only.
   void eval(double const *points, size_t const n_points, double *outs,
             simple_mem_stack<double> &mem) const final {
+    simple_mem_stack<double>::scope callback_memory(mem);
     auto const n_columns = n_vars();
     auto const n_outputs = n_out();
     detail::check_arma_shape(n_points, n_columns);
@@ -209,6 +215,7 @@ private:
 
   double log_integrand(double const *point,
                        simple_mem_stack<double> &mem) const final {
+    simple_mem_stack<double>::scope callback_memory(mem);
     auto const n = n_vars();
     detail::check_arma_shape(n, 1);
     arma::vec const view(const_cast<double *>(point), n, false, true);
@@ -217,6 +224,7 @@ private:
 
   double log_integrand_grad(double const *point, double *gradient,
                             simple_mem_stack<double> &mem) const final {
+    simple_mem_stack<double>::scope callback_memory(mem);
     auto const n = n_vars();
     detail::check_arma_shape(n, 1);
     arma::vec const view(const_cast<double *>(point), n, false, true);
@@ -230,6 +238,7 @@ private:
 
   void log_integrand_hess(double const *point, double *hessian,
                          simple_mem_stack<double> &mem) const final {
+    simple_mem_stack<double>::scope callback_memory(mem);
     auto const n = n_vars();
     detail::check_arma_shape(n, n);
     arma::vec const view(const_cast<double *>(point), n, false, true);
@@ -241,6 +250,7 @@ private:
   }
 
   void post_process(double *result, simple_mem_stack<double> &mem) const final {
+    simple_mem_stack<double>::scope callback_memory(mem);
     auto const n = n_out();
     detail::check_arma_shape(n, 1);
     arma::vec const view(result, n, false, true);
@@ -262,6 +272,7 @@ inline arma::mat eval(arma_problem const &problem, arma::mat const &points,
 
   arma::mat const view(const_cast<double *>(points.memptr()),
                        points.n_rows, points.n_cols, false, true);
+  simple_mem_stack<double>::scope scratch(mem);
   arma::mat result = problem.eval(view, mem);
   detail::check_eval_result(result, points.n_rows, n_out);
   // mem_state == 0 means the matrix manages its own memory.

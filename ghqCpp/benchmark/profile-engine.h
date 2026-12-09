@@ -55,7 +55,7 @@ Rcpp::DataFrame profile(ghq_problem const &model, std::vector<ghq_data> const &l
       for(int j = 0; j < stages; ++j) {
         int stage_id = (j + r + 1) % stages;
         std::vector<double> result;
-        mem.reset();
+        simple_mem_stack<double>::scope scratch(mem);
         // Miss trials clear outside timing. The completed lookup leaves this
         // key warm for subsequent hit trials, including the first rotation.
         if(stage_id == 11 || stage_id == 13) clear_genz_keister_cache();
