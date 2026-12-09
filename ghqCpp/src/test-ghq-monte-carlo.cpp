@@ -136,6 +136,34 @@ context("Gauss-Hermite quadrature agrees with direct Monte Carlo") {
 }
 
 namespace {
+// Integrating an indicator reads the quadrature mass at one location.
+struct point_indicator : ghqCpp::ghq_problem {
+  std::vector<double> location;
+  mutable size_t visits = 0;
+  explicit point_indicator(std::vector<double> x) : location(std::move(x)) {}
+  size_t n_vars() const override { return location.size(); }
+  size_t n_out() const override { return 1; }
+  void eval(double const *x, size_t rows, double *out,
+            ghqCpp::simple_mem_stack<double> &) const override {
+    for(size_t row = 0; row < rows; ++row) {
+      bool match = true;
+      for(size_t axis = 0; axis < n_vars(); ++axis)
+        if(std::abs(x[row + axis*rows] - location[axis]) > 1e-12) match = false;
+      visits += match;
+      out[row] = match;
+    }
+  }
+};
+
+void check_node(ghqCpp::genz_keister_grid const &grid, std::vector<double> location,
+                double expected_weight) {
+  ghqCpp::simple_mem_stack<double> mem;
+  point_indicator indicator(std::move(location));
+  auto mass = ghqCpp::ghq(grid, indicator, mem);
+  expect_true(indicator.visits == 1);
+  expect_true(std::abs(mass[0] - expected_weight) < 1e-13);
+}
+
 struct moments : ghqCpp::ghq_problem {
   size_t dim;
   std::vector<std::vector<unsigned>> powers;
@@ -176,8 +204,13 @@ struct moments : ghqCpp::ghq_problem {
 
 context("Tensor quadrature workspace") {
   test_that("post-processing can allocate scratch beside a stack-backed result") {
-    struct constant : moments {
-      constant() : moments(1, 0) {}
+    struct constant : ghqCpp::ghq_problem {
+      size_t n_vars() const override { return 1; }
+      size_t n_out() const override { return 1; }
+      void eval(double const *, size_t n, double *out,
+                ghqCpp::simple_mem_stack<double> &) const override {
+        std::fill_n(out, n, 1.);
+      }
       void post_process(double *, ghqCpp::simple_mem_stack<double> &mem) const override {
         *mem.get(1) = -123.;
       }
@@ -238,6 +271,48 @@ context("Nested Genz-Keister quadrature") {
       expect_true(std::abs(mass[i] - 1./9) < 1e-14);
     for(size_t i = 5; i < 9; ++i)
       expect_true(std::abs(mass[i] - 1./36) < 1e-14);
+  }
+
+  test_that("in three dimensions level three adds the twelve edge midpoints") {
+    double const a = std::sqrt(3.);
+    auto cross = ghqCpp::genz_keister(3, 2);
+    auto edges = ghqCpp::genz_keister(3, 3);
+    expect_true(cross.n_points() == 7);   // center and six face centers
+    expect_true(edges.n_points() == 19);  // the eight cube corners still lie outside the budget
+    check_node(cross, {0, 0, 0}, 0.);
+    check_node(edges, {0, 0, 0}, 1./3);
+    for(double x : {-a, a}) {
+      for(auto const &face : {std::vector<double>{x,0,0}, {0,x,0}, {0,0,x}}) {
+        check_node(cross, face, 1./6);
+        check_node(edges, face, 1./18);
+      }
+      for(double y : {-a, a}) {
+        check_node(edges, {x,y,0}, 1./36);
+        check_node(edges, {x,0,y}, 1./36);
+        check_node(edges, {0,x,y}, 1./36);
+      }
+    }
+  }
+
+  test_that("in two dimensions level four adds eight points along the axes") {
+    auto grid = ghqCpp::genz_keister(2, 4);
+    expect_true(grid.n_points() == 17);
+    double const a = std::sqrt(3.);
+    // Start with the level-three square. On each axis add the difference
+    // between the seven-node and three-node one-dimensional rules.
+    check_node(grid, {0,0}, 4./9 + 2*(0.458744868257492 - 2./3));
+    for(double sign : {-1., 1.}) {
+      double const x = sign*a;
+      check_node(grid, {x, a}, 1./36);
+      check_node(grid, {x,-a}, 1./36);
+      for(auto const &[radius, mass] : std::array<std::pair<double,double>,3>{{
+            {a, 1./9 + 0.138553274729749 - 1./6},
+            {0.741095349994541, 0.131378606983136},
+            {4.184956017672732, 0.000695684158369}}}) {
+        check_node(grid, {sign*radius,0}, mass);
+        check_node(grid, {0,sign*radius}, mass);
+      }
+    }
   }
 
   test_that("all sign variants keep their coordinates and weights across batch boundaries") {
