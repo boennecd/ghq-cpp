@@ -37,7 +37,7 @@ Rcpp::DataFrame time_stream(const ghq_problem &a, const ghq_problem &b, int leve
     double total = 0;
     for(size_t index : selection) {
       auto const &model = *models[index];
-      mem.reset();
+      simple_mem_stack<double>::scope scratch(mem);
       auto start = clock_type::now();
       adaptive_problem fit(model, mem);
       std::vector<double> value;

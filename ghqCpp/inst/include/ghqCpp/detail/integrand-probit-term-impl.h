@@ -16,6 +16,7 @@ template<bool comp_grad>
 void mixed_probit_term<comp_grad>::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
+  simple_mem_stack<double>::scope scratch(mem);
   // compute the linear predictor
   double * const __restrict__ lps{mem.get(n_points)};
   std::fill(lps, lps + n_points, eta);

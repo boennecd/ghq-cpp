@@ -23,6 +23,9 @@
 
 - Own new scratch allocations with a named `simple_mem_stack<T>::scope`
   declared before the allocations. Each scope restores its own entry cursor.
+- Establish a nested scope before invoking a callback that borrows live
+  scratch buffers. Legacy external callbacks may rewind to the active mark.
+  Keep the legacy guard and manual marks available for downstream C++ callers.
 
 ## Thread safety
 
