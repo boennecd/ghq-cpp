@@ -1,5 +1,10 @@
 # quadLik 0.1.0
 
+- Use `quadLik::gaussian::check_extended_derivatives()` to run the adaptive
+  callback check and verify likelihood gradients and optional Hessians before
+  and after integration at several parameter vectors. The vignette checks
+  fixed and adaptive Poisson likelihoods and fits an intercept.
+
 - The package is now `quadLik`. Change `ghqCpp` to `quadLik` in R calls,
   `LinkingTo`, `Rcpp::depends`, C++ includes, and C++ namespace qualifiers.
   Recompile downstream packages after updating their sources.

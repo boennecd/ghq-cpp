@@ -14,7 +14,9 @@ using derivative_evaluator = std::function<void(double const *, double *)>;
 enum class derivative_check_reference {
   quadrature_integrand,
   mode_objective,
-  preceding_derivative
+  preceding_derivative,
+  parameter_integrand,
+  integral
 };
 
 struct derivative_check_failure {
@@ -28,6 +30,22 @@ struct derivative_check_failure {
 
 struct derivative_check_result {
   std::vector<derivative_check_failure> failures;
+
+  void compare(derivative_check_reference source,
+               unsigned order, std::size_t p, std::size_t component,
+               double reported, double reference, double abs_tol, double rel_tol){
+    if(std::isfinite(reported) && std::isfinite(reference)){
+      double const scale = std::max(std::abs(reported), std::abs(reference));
+      double const error = std::abs(reported - reference);
+      if(std::isfinite(error)){
+        if(error <= abs_tol + rel_tol * scale)
+          return;
+      } else if(std::abs(reported / scale - reference / scale) <=
+                abs_tol / scale + rel_tol)
+        return;
+    }
+    failures.push_back({source, order, p, component, reported, reference});
+  }
 
   bool passed() const { return failures.empty(); }
 };
@@ -101,22 +119,10 @@ inline derivative_check_result check_adaptive_derivatives(
        !std::all_of(point.begin(), point.end(), [](double x){ return std::isfinite(x); }))
       throw std::invalid_argument("each point must contain n_vars() finite coordinates");
 
-    auto compare = [&](derivative_check_reference source,
-                       unsigned order, std::size_t component,
-                       double reported, double reference){
-      if(std::isfinite(reported) && std::isfinite(reference)){
-        double const scale = std::max(std::abs(reported), std::abs(reference));
-        double const error = std::abs(reported - reference);
-        if(std::isfinite(error)){
-          if(error <= abs_tol + rel_tol * scale)
-            return;
-        } else if(std::abs(reported / scale - reference / scale) <=
-                  abs_tol / scale + rel_tol)
-          return;
-      }
-      result.failures.push_back({source, order, p, component, reported, reference});
+    auto compare = [&](derivative_check_reference source, unsigned order,
+                       std::size_t component, double reported, double reference){
+      result.compare(source, order, p, component, reported, reference, abs_tol, rel_tol);
     };
-
     double objective;
     evaluate[0](point.data(), &objective);
     double quadrature_objective;
