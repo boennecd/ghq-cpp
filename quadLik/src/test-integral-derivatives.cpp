@@ -8,7 +8,7 @@ using namespace quadLik;
 
 // Two parameters and one random effect. Both the mode and scale depend on theta.
 struct exponential_term final : quadrature_problem {
-  double a, b;
+  double const &a, &b;
   bool hessian, corrupt;
   exponential_term(std::vector<double> const &theta, bool hessian, bool corrupt)
     : a(theta.at(0)), b(theta.at(1)), hessian(hessian), corrupt(corrupt) {}
