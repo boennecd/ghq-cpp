@@ -21,7 +21,6 @@ LinkingTo:
     RcppArmadillo,
     testthat (>= 3.0.0)
 Suggests:
-    fastGHQuad,
     knitr,
     microbenchmark,
     psqn (>= 0.3.2),

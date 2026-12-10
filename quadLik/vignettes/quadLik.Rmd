@@ -35,7 +35,7 @@ Install the development version from GitHub with `remotes`.
 
 ```{r, eval = FALSE, purl = FALSE}
 remotes::install_github(repo = "boennecd/ghq-cpp", subdir = "quadLik")
-install.packages(pkgs = c("fastGHQuad", "microbenchmark"))
+install.packages(pkgs = "microbenchmark")
 ```
 
 ## Choose the integration measure
@@ -183,8 +183,8 @@ eta <- log(x = c(0.9, 1, 1.1, 1)) - rowSums(x = (Z %*% Sigma) * Z) / 2
 `quadLik::gaussian::rescale_problem` applies the covariance. `quadLik::gaussian::adaptive_problem` uses the
 derivatives to find the mode and scale the rule around it.
 
-Choose the grid and adaptation separately. Pass one Hermite rule for a
-tensor grid. Supply nodes and weights for $\exp(-x^2)$.
+Choose the grid and adaptation separately. For a tensor grid, pass `list(order = k)`
+to use `k` nodes per dimension.
 
 For a nested sparse grid, pass `list(gk_level = k)` to this example. The
 Genz–Keister rules extend earlier Hermite rules and share their nodes.
@@ -201,7 +201,7 @@ cluster_likelihood <- function(rule, adaptive) {
   poisson_integral(y = y, eta = eta, Z = Z, Sigma = Sigma,
                    rule = rule, adaptive = adaptive)
 }
-tensor8 <- fastGHQuad::gaussHermiteData(n = 8L)
+tensor8 <- list(order = 8L)
 data.frame(
   grid = rep(x = c("Tensor", "Genz–Keister"), each = 2L),
   adaptive = rep(x = c(FALSE, TRUE), times = 2L),
@@ -240,10 +240,10 @@ for smaller rules.
 
 ```{r reference, purl = FALSE}
 reference <- cluster_likelihood(
-  rule = fastGHQuad::gaussHermiteData(n = 64L), adaptive = TRUE
+  rule = list(order = 64L), adaptive = TRUE
 )
 reference_check <- cluster_likelihood(
-  rule = fastGHQuad::gaussHermiteData(n = 80L), adaptive = FALSE
+  rule = list(order = 80L), adaptive = FALSE
 )
 stopifnot(abs(x = reference - reference_check) < 1e-12)
 ```
@@ -288,7 +288,7 @@ resolution <- max(abs(x = reference - reference_check),
 measure_setting <- function(grid, adaptive) {
   orders <- if (grid == "Tensor") c(2L, 4L, 8L, 16L, 32L) else c(2L, 4L, 6L, 8L, 12L)
   vapply(X = orders, FUN.VALUE = c(us = 0, error = 0), FUN = function(k) {
-    rule <- switch(grid, Tensor = fastGHQuad::gaussHermiteData(n = k),
+    rule <- switch(grid, Tensor = list(order = k),
                    list(gk_level = k))
     value <- cluster_likelihood(rule = rule, adaptive = adaptive)
     timing <- microbenchmark::microbenchmark(
@@ -388,14 +388,14 @@ meets the target. The accuracy sweep prepares the one-dimensional tensor
 rules and warms the Genz–Keister cache before timing.
 
 ```{r logit-precision, purl = FALSE}
-reference13 <- fit_logit(rule = fastGHQuad::gaussHermiteData(n = 13L))
-reference15 <- fit_logit(rule = fastGHQuad::gaussHermiteData(n = 15L))
+reference13 <- fit_logit(rule = list(order = 13L))
+reference15 <- fit_logit(rule = list(order = 15L))
 target <- 1e-7
 stopifnot(max(abs(x = reference15[-1L] - reference13[-1L])) < target / 100)
 gradient_error <- function(rule) {
   max(abs(x = fit_logit(rule = rule)[-1L] - reference15[-1L]))
 }
-tensor_rules <- lapply(X = 1:7, FUN = fastGHQuad::gaussHermiteData)
+tensor_rules <- lapply(X = 1:7, FUN = function(k) list(order = k))
 nested_rules <- lapply(X = 1:7, FUN = function(i) list(gk_level = i))
 tensor_errors <- vapply(X = tensor_rules, FUN = gradient_error, FUN.VALUE = 0.)
 nested_errors <- vapply(X = nested_rules, FUN = gradient_error, FUN.VALUE = 0.)
@@ -428,7 +428,7 @@ below the discrepancy between the two reference gradients are unresolved.
 ```{r logit-speed-and-error, echo = FALSE, purl = FALSE, fig.width = 7, fig.height = 4, fig.alt = "Maximum absolute mixed-logit gradient error versus median runtime for adaptive tensor and Genz–Keister quadrature. A horizontal line marks the target of 1e-7."}
 measure_logit <- function(nested) {
   vapply(X = 1:9, FUN.VALUE = c(us = 0, error = 0), FUN = function(k) {
-    rule <- if (nested) list(gk_level = k) else fastGHQuad::gaussHermiteData(n = k)
+    rule <- if (nested) list(gk_level = k) else list(order = k)
     error <- gradient_error(rule)
     timing <- microbenchmark::microbenchmark(fit_logit(rule), times = 31L)
     c(us = median(timing$time) / 1e3, error = error)
@@ -443,8 +443,9 @@ plot_runtime_error(lapply(c(FALSE, TRUE), measure_logit),
 
 ## Use the pointer interface
 
-Give `quadLik::gaussian::hermite_rule_view` the nodes and weights for the weight function
-$\exp(-x^2)$. Keep the arrays alive while you use the rule.
+Call `quadLik::gaussian::hermite_rule(order)` for a rule with weight function
+$\exp(-x^2)$. Orders 1 through 64 use tables. Larger orders share an
+immutable cached rule for the lifetime of the loaded library.
 The `integrate()` function scales the rule for a standard normal distribution
 and uses the same rule for each dimension.
 
@@ -508,10 +509,8 @@ public:
 };
 
 // [[Rcpp::export(rng = false)]]
-double second_moment(const arma::vec &nodes, const arma::vec &weights) {
-  if (nodes.is_empty() || nodes.n_elem != weights.n_elem)
-    throw std::invalid_argument("Supply one weight per node");
-  const quadLik::gaussian::hermite_rule_view rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
+double second_moment(int order) {
+  const auto rule = quadLik::gaussian::hermite_rule(order);
   quadLik::simple_mem_stack<double> workspace;
 
   return quadLik::integrate(rule, squared{}, workspace)[0];
@@ -522,7 +521,7 @@ Compile the file, then call the exported function.
 
 ```{r eval = FALSE, purl = FALSE}
 Rcpp::sourceCpp(file = "second-moment.cpp")
-second_moment(nodes = tensor8$x, weights = tensor8$w)
+second_moment(order = 8L)
 ```
 
 The function `second_moment()` returns 3, the expected squared norm of a
@@ -549,8 +548,7 @@ quadLik::expected_survival_term(
   ws = 1,
   M = matrix(data = 0, nrow = 1L, ncol = 3L),
   Sigma = Sigma,
-  nodes = tensor8$x,
-  weights = tensor8$w,
+  order = 8L,
   use_adaptive = FALSE
 )
 ```
