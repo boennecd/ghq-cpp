@@ -1,15 +1,10 @@
 #ifndef QUADLIK_GAUSSIAN_HERMITE_H
 #define QUADLIK_GAUSSIAN_HERMITE_H
 
+#include "hermite-rule.h"
 #include "../detail/accumulate-batch.h"
 
 namespace quadLik::gaussian {
-
-/// Gauss-Hermite quadrature nodes and weights
-struct hermite_rule_view {
-  double const * nodes, * weights;
-  size_t n_nodes;
-};
 
 /**
  * performs Gauss-Hermite quadrature. The target_size is the maximum number of

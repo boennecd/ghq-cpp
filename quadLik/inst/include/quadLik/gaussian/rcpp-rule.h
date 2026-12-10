@@ -5,12 +5,28 @@
 
 namespace quadLik::gaussian {
 
-// Accept one fastGHQuad rule for tensor GHQ.
+inline hermite_rule_view hermite_order_from_r(SEXP order) {
+  if ((TYPEOF(order) != INTSXP && TYPEOF(order) != REALSXP) ||
+      XLENGTH(order) != 1 || Rf_isObject(order) || Rf_isMatrix(order))
+    throw std::invalid_argument("Supply one positive integer order");
+  double n = Rcpp::as<double>(order);
+  if (!(n >= 1 && n <= std::numeric_limits<int>::max()) || std::floor(n) != n)
+    throw std::invalid_argument("Supply one positive integer order");
+  return hermite_rule(static_cast<int>(n));
+}
+
 // The R list owns the numeric buffers for the duration of this call.
 inline std::vector<double> integrate_hermite_r_rule(Rcpp::List const &input,
                                             quadrature_problem const &problem,
                                             simple_mem_stack<double> &mem,
                                             size_t target_size = default_batch_size) {
+  if (input.containsElementNamed("order")) {
+    if (input.containsElementNamed("x") || input.containsElementNamed("w"))
+      throw std::invalid_argument("Supply either order or x and w");
+    auto rule = hermite_order_from_r(input["order"]);
+    detail::check_tensor_dimensions(rule.n_nodes, problem.n_vars(), problem.n_out(), target_size);
+    return integrate(rule, problem, mem, target_size);
+  }
   if(!input.containsElementNamed("x") || !input.containsElementNamed("w"))
     throw std::invalid_argument("Supply a tensor rule with x and w");
   SEXP nodes = input["x"], weights = input["w"];

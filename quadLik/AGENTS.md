@@ -65,3 +65,8 @@
 - For a permissively licensed C++ core, keep `qnorm.c` outside the core or
   replace it with a compatible implementation. Review the remaining source
   and dependency licenses before choosing a license.
+
+## Hermite rules
+
+- Derive the Hermite rules from the orthonormal recurrence. Generate the
+  tables with `tools/generate-hermite.cpp` when the solver changes.

@@ -1,3 +1,4 @@
+#include "r-hermite.h"
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>
@@ -8,10 +9,22 @@ using namespace quadLik;
 
 static simple_mem_stack<double> R_mem;
 
-gaussian::hermite_rule_view vecs_to_ghq_data(arma::vec const &weights, arma::vec const &nodes){
-  if(nodes.size() != weights.size())
-    throw std::invalid_argument("nodes.size() != weights.size()");
-  return { nodes.memptr(), weights.memptr(), nodes.size() };
+//' Get a Gauss-Hermite Rule
+//'
+//' Orders 1 through 64 use precomputed rules. Larger orders use a cached
+//' Golub-Welsch rule. Very small tail weights can round to zero in double
+//' precision. Each R call returns its own copy of the nodes and weights.
+//'
+//' @param order Positive integer number of nodes.
+//' @return A list with ascending nodes \code{x} and weights \code{w} for
+//'   the weight function \eqn{\exp(-x^2)}.
+//' @export
+// [[Rcpp::export(name = "hermite_rule", rng = false)]]
+Rcpp::List hermite_rule_to_R(SEXP order) {
+  auto r = gaussian::hermite_order_from_r(order);
+  return Rcpp::List::create(
+    Rcpp::_["x"] = Rcpp::NumericVector(r.nodes, r.nodes + r.n_nodes),
+    Rcpp::_["w"] = Rcpp::NumericVector(r.weights, r.weights + r.n_nodes));
 }
 
 //' Integrate a Survival Term
@@ -26,6 +39,8 @@ gaussian::hermite_rule_view vecs_to_ghq_data(arma::vec const &weights, arma::vec
 //' @param M Numeric matrix with one row per offset and one column per
 //'   component of the normal vector.
 //' @param Sigma Positive-definite covariance matrix of the normal vector.
+//' @param order Positive integer number of nodes. Supply this argument or both
+//'   \code{nodes} and \code{weights}.
 //' @param weights,nodes Numeric weights and nodes of a Gauss-Hermite rule
 //'   for the weight function \eqn{\exp(-x^2)}.
 //' @param target_size Target batch size for integrand evaluations. Each
@@ -35,29 +50,28 @@ gaussian::hermite_rule_view vecs_to_ghq_data(arma::vec const &weights, arma::vec
 //' @examples
 //' expected_survival_term(
 //'   eta = 0, ws = 1, M = matrix(data = 0), Sigma = matrix(data = 1),
-//'   weights = rep(x = sqrt(x = pi) / 2, times = 2L),
-//'   nodes = c(-1, 1) / sqrt(x = 2)
+//'   order = 2L
 //' )
 //' @export
 // [[Rcpp::export("expected_survival_term", rng = false)]]
 double expected_survival_term_to_R
   (arma::vec const &eta, arma::vec const &ws,
-   arma::mat const &M, arma::mat const &Sigma, arma::vec const &weights,
-   arma::vec const &nodes, size_t const target_size = 128,
-   bool const use_adaptive = true){
+   arma::mat const &M, arma::mat const &Sigma, SEXP weights = R_NilValue,
+   SEXP nodes = R_NilValue, size_t const target_size = 128,
+   bool const use_adaptive = true, SEXP order = R_NilValue){
   simple_mem_stack<double>::scope scratch(R_mem);
   expected_survival_term<false> surv_term(eta, ws, M);
   gaussian::rescale_problem<false> prob(Sigma, surv_term);
 
-  auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
+  r_hermite_input input(nodes, weights, order);
 
   std::vector<double> res;
   if(use_adaptive){
     gaussian::adaptive_problem prob_adap(prob, R_mem);
-    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
+    res = integrate(input.rule, prob_adap, R_mem, target_size);
 
   } else
-    res = integrate(ghq_data_pass, prob, R_mem, target_size);
+    res = integrate(input.rule, prob, R_mem, target_size);
 
   return res[0];
 }
@@ -77,6 +91,8 @@ double expected_survival_term_to_R
 //'   for the reference category and the row index of \code{eta} for each
 //'   other category.
 //' @param Sigma Positive-definite covariance matrix of the normal vector.
+//' @param order Positive integer number of nodes. Supply this argument or both
+//'   \code{nodes} and \code{weights}.
 //' @param weights,nodes Numeric weights and nodes of a Gauss-Hermite rule
 //'   for the weight function \eqn{\exp(-x^2)}.
 //' @param target_size Target batch size for integrand evaluations. Each
@@ -93,23 +109,23 @@ double expected_survival_term_to_R
 // [[Rcpp::export("mixed_mult_logit_term", rng = false)]]
 double mixed_mult_logit_term_to_R
   (arma::mat const &eta, arma::mat const &Sigma,
-   arma::uvec const &which_category, arma::vec const &weights,
-   arma::vec const &nodes, size_t const target_size = 128,
-   bool const use_adaptive = true){
+   arma::uvec const &which_category, SEXP weights = R_NilValue,
+   SEXP nodes = R_NilValue, size_t const target_size = 128,
+   bool const use_adaptive = true, SEXP order = R_NilValue){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit_term(eta, which_category);
   gaussian::rescale_problem<false> prob(Sigma, logit_term);
 
-  auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
+  r_hermite_input input(nodes, weights, order);
 
   std::vector<double> res;
   if(use_adaptive){
     gaussian::adaptive_problem prob_adap(prob, R_mem);
-    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
+    res = integrate(input.rule, prob_adap, R_mem, target_size);
 
   } else
-    res = integrate(ghq_data_pass, prob, R_mem, target_size);
+    res = integrate(input.rule, prob, R_mem, target_size);
 
   return res[0];
 }
@@ -120,23 +136,23 @@ double mixed_mult_logit_term_to_R
 // [[Rcpp::export(rng = false)]]
 Rcpp::NumericVector mixed_mult_logit_term_grad
   (arma::mat const &eta, arma::mat const &Sigma,
-   arma::uvec const &which_category, arma::vec const &weights,
-   arma::vec const &nodes, size_t const target_size = 128,
-   bool const use_adaptive = true){
+   arma::uvec const &which_category, SEXP weights = R_NilValue,
+   SEXP nodes = R_NilValue, size_t const target_size = 128,
+   bool const use_adaptive = true, SEXP order = R_NilValue){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<true> logit_term(eta, which_category);
   gaussian::rescale_problem<false> prob(Sigma, logit_term);
 
-  auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
+  r_hermite_input input(nodes, weights, order);
 
   std::vector<double> res;
   if(use_adaptive){
     gaussian::adaptive_problem prob_adap(prob, R_mem);
-    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
+    res = integrate(input.rule, prob_adap, R_mem, target_size);
 
   } else
-    res = integrate(ghq_data_pass, prob, R_mem, target_size);
+    res = integrate(input.rule, prob, R_mem, target_size);
 
   Rcpp::NumericVector out(res.size() - 1);
   std::copy(res.begin() + 1, res.end(), &out[0]);
@@ -155,9 +171,9 @@ Rcpp::NumericVector mixed_mult_logit_term_grad
 double mixed_mult_logit_n_probit_term
   (arma::mat const &eta,
    arma::uvec const &which_category, double const s, double const eta_probit,
-   arma::mat const &Sigma, arma::vec const &z, arma::vec const &weights,
-   arma::vec const &nodes, size_t const target_size = 128,
-   bool const use_adaptive = true){
+   arma::mat const &Sigma, arma::vec const &z, SEXP weights = R_NilValue,
+   SEXP nodes = R_NilValue, size_t const target_size = 128,
+   bool const use_adaptive = true, SEXP order = R_NilValue){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit(eta, which_category);
@@ -165,15 +181,15 @@ double mixed_mult_logit_n_probit_term
   combined_problem prob_comb({&logit, &probit});
   gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
 
-  auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
+  r_hermite_input input(nodes, weights, order);
 
   std::vector<double> res;
   if(use_adaptive){
     gaussian::adaptive_problem prob_adap(prob_scaled, R_mem);
-    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
+    res = integrate(input.rule, prob_adap, R_mem, target_size);
 
   } else
-    res = integrate(ghq_data_pass, prob_scaled, R_mem, target_size);
+    res = integrate(input.rule, prob_scaled, R_mem, target_size);
 
   return res[0];
 }

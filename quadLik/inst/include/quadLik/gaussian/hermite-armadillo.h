@@ -48,20 +48,30 @@ inline void check_tensor_dimensions(size_t n_nodes, size_t n_vars, size_t n_out,
 
 /// Supply raw Hermite nodes and weights for exp(-x*x).
 /// The problem can have up to 512 variables.
+inline arma::vec integrate_hermite(hermite_rule_view rule,
+                     quadrature_problem const &problem, simple_mem_stack<double> &mem,
+                     size_t const target_size = default_batch_size) {
+  if(!rule.n_nodes || !rule.nodes || !rule.weights)
+    throw std::invalid_argument("Supply a nonempty rule with one weight per node");
+  auto const n_out = problem.n_out();
+  auto const n_vars = problem.n_vars();
+  detail::check_tensor_dimensions(rule.n_nodes, n_vars, n_out, target_size);
+  arma::vec result(n_out, arma::fill::none);
+  quadLik::integrate(result.memptr(), rule,
+      problem, mem, target_size);
+  return result;
+}
+
+/// Supply raw Hermite nodes and weights for exp(-x*x).
+/// The problem can have up to 512 variables.
 inline arma::vec integrate_hermite(arma::vec const &nodes, arma::vec const &weights,
                      quadrature_problem const &problem, simple_mem_stack<double> &mem,
                      size_t const target_size = default_batch_size) {
   if(nodes.is_empty() || nodes.n_elem != weights.n_elem)
     throw std::invalid_argument("Supply a nonempty rule with one weight per node");
-  auto const n_out = problem.n_out();
-  auto const n_vars = problem.n_vars();
-  detail::check_tensor_dimensions(nodes.n_elem, n_vars, n_out, target_size);
-  arma::vec result(n_out, arma::fill::none);
-  quadLik::integrate(result.memptr(), hermite_rule_view{nodes.memptr(), weights.memptr(), nodes.n_elem},
-      problem, mem, target_size);
-  return result;
+  return integrate_hermite({nodes.memptr(), weights.memptr(), nodes.n_elem},
+                           problem, mem, target_size);
 }
-
 } // namespace quadLik::gaussian
 
 #endif
