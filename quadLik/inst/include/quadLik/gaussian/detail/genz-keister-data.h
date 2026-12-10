@@ -4,7 +4,7 @@
 // Genz & Keister (1996), doi:10.1016/0377-0427(95)00232-4.
 // Nodes and weights computed independently for the nested subsets in Table 3.4 (left).
 // Nonnegative abscissae in order of introduction, for exp(-x*x).
-namespace quadLik::detail {
+namespace quadLik::gaussian::detail {
 inline constexpr double gk_abscissae[] = {
   0.0, 1.224744871391589, 0.5240335474869576, 2.9592107790638376,
   2.0232301911005157, 0.8700408953529029, 1.8357079751751868, 3.667774215946338,

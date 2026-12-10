@@ -1,4 +1,6 @@
 #include <testthat.h>
+#include <quadLik/gaussian/hermite.h>
+#include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <iterator>
 
@@ -57,7 +59,7 @@ context("expected_survival_term works as expected") {
 
     simple_mem_stack<double> mem;
     expected_survival_term surv_term(etas, ws, M);
-    rescale_problem prob(V, surv_term);
+    gaussian::rescale_problem prob(V, surv_term);
 
     expect_true
       (std::abs(prob.log_integrand(point, mem) - true_func) <
@@ -119,12 +121,12 @@ context("expected_survival_term works as expected") {
                    ghq_weights[]{0.00453000990550887, 0.157067320322856, 0.724629595224392, 0.724629595224392, 0.157067320322856, 0.00453000990550883};
 
     simple_mem_stack<double> mem;
-    hermite_rule_view dat{ghq_nodes, ghq_weights, 6};
+    gaussian::hermite_rule_view dat{ghq_nodes, ghq_weights, 6};
 
     {
       expected_survival_term<false> surv_term(etas, ws, M);
-      rescale_problem<false> prob(V, surv_term);
-      adaptive_problem prob_adap(prob, mem);
+      gaussian::rescale_problem<false> prob(V, surv_term);
+      gaussian::adaptive_problem prob_adap(prob, mem);
 
       auto res = integrate(dat, prob, mem);
       expect_true(res.size() == 1);
@@ -132,8 +134,8 @@ context("expected_survival_term works as expected") {
     }
 
     expected_survival_term<true> surv_term(etas, ws, M);
-    rescale_problem<true> prob(V, surv_term);
-    adaptive_problem prob_adap(prob, mem);
+    gaussian::rescale_problem<true> prob(V, surv_term);
+    gaussian::adaptive_problem prob_adap(prob, mem);
 
     auto res = integrate(dat, prob_adap, mem);
 

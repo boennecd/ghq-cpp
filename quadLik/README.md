@@ -19,6 +19,19 @@ remotes::install_github(repo = "boennecd/ghq-cpp", subdir = "quadLik")
 install.packages(pkgs = c("fastGHQuad", "microbenchmark"))
 ```
 
+## Choose the integration measure
+
+Define the integrand in `quadLik::quadrature_problem` or `quadLik::arma_problem`.
+Its callback evaluates the function at the supplied points. The rule defines
+the domain and the weights. Pass the rule to `quadLik::integrate()`.
+
+For a Gaussian expectation, use a rule from `quadLik::gaussian`. That
+namespace also provides covariance transformations and mode adaptation.
+A downstream rule for another measure can define `integrate_rule(out, rule,
+problem, workspace)` in its own C++ namespace and use the same integrand.
+For example, the standard normal expectation of $x^2$ is 1, while its
+integral over $[-1,1]$ is $2/3$.
+
 ## Use the Armadillo interface
 
 Derive from `arma_problem` to define callbacks with Armadillo vectors
@@ -42,10 +55,11 @@ package build tools for your platform.
 #define USE_FC_LEN_T
 #endif
 
+#include <quadLik/gaussian/transform.h>
 #include <quadLik/quadrature-armadillo.h>
-#include <quadLik/rcpp-rule.h>
-#include <quadLik/genz-keister.h>
-#include <quadLik/derivative-check.h>
+#include <quadLik/gaussian/rcpp-rule.h>
+#include <quadLik/gaussian/genz-keister.h>
+#include <quadLik/gaussian/derivative-check.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
@@ -104,16 +118,16 @@ double poisson_integral(const arma::vec &y, const arma::vec &eta,
                         const Rcpp::List &rule, bool adaptive) {
   quadLik::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(y, eta, Z);
-  const quadLik::rescale_problem<> problem(Sigma, cluster);
+  const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
   auto integrate = [&](const quadLik::quadrature_problem &model) {
     if (rule.containsElementNamed("gk_level")) {
-      const auto grid = quadLik::genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
+      const auto grid = quadLik::gaussian::genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
       return quadLik::integrate(grid, model, workspace)[0];
     }
-    return quadLik::integrate_r_rule(rule, model, workspace)[0];
+    return quadLik::gaussian::integrate_hermite_r_rule(rule, model, workspace)[0];
   };
   if (adaptive) {
-    const quadLik::adaptive_problem adapted(problem, workspace);
+    const quadLik::gaussian::adaptive_problem adapted(problem, workspace);
     return integrate(adapted);
   }
   return integrate(problem);
@@ -124,9 +138,9 @@ bool check_poisson_derivatives(const arma::vec &y, const arma::vec &eta,
                                const arma::mat &Z, const arma::mat &Sigma) {
   quadLik::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(y, eta, Z);
-  const quadLik::rescale_problem<> problem(Sigma, cluster);
+  const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
   const auto result =
-    quadLik::check_adaptive_derivatives(problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
+    quadLik::gaussian::check_adaptive_derivatives(problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
   return result.passed();
 }
 ```
@@ -148,7 +162,7 @@ Sigma <- matrix(data = c(0.7, 0.16, -0.1,
 eta <- log(x = c(0.9, 1, 1.1, 1)) - rowSums(x = (Z %*% Sigma) * Z) / 2
 ```
 
-`rescale_problem` applies the covariance. `adaptive_problem` uses the
+`quadLik::gaussian::rescale_problem` applies the covariance. `quadLik::gaussian::adaptive_problem` uses the
 derivatives to find the mode and scale the rule around it.
 
 Choose the grid and adaptation separately. Pass one Hermite rule for a
@@ -189,8 +203,8 @@ data.frame(
 
 To evaluate the integrand at specific points, use
 `quadLik::eval(problem, points, workspace)`. The checked functions raise
-`std::invalid_argument` for incompatible dimensions. The checked `integrate()`
-overload accepts up to 512 variables to limit recursion. Use the pointer
+`std::invalid_argument` for incompatible dimensions. The checked `gaussian::integrate_hermite()`
+function accepts up to 512 variables to limit recursion. Use the pointer
 interface when you need to avoid the wrapper’s allocations and copies.
 
 ## Check the adaptive derivatives
@@ -309,9 +323,10 @@ derivatives in column order of the offset matrix.
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T
 #endif
-#include <quadLik/genz-keister-cache.h>
+#include <quadLik/gaussian/transform.h>
+#include <quadLik/gaussian/genz-keister-cache.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
-#include <quadLik/rcpp-rule.h>
+#include <quadLik/gaussian/rcpp-rule.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
@@ -320,13 +335,13 @@ std::vector<double> logit_example(const arma::mat &eta, const arma::mat &Sigma,
                                   const arma::uvec &category, Rcpp::List rule) {
   quadLik::simple_mem_stack<double> mem;
   quadLik::mixed_mult_logit_term<true> term(eta, category);
-  quadLik::rescale_problem<> model(Sigma, term);
-  quadLik::adaptive_problem adapted(model, mem);
+  quadLik::gaussian::rescale_problem<> model(Sigma, term);
+  quadLik::gaussian::adaptive_problem adapted(model, mem);
   if (rule.containsElementNamed("gk_level")) {
-    auto grid = quadLik::cached_genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
+    auto grid = quadLik::gaussian::cached_genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
     return quadLik::integrate(*grid, adapted, mem);
   }
-  return quadLik::integrate_r_rule(rule, adapted, mem);
+  return quadLik::gaussian::integrate_hermite_r_rule(rule, adapted, mem);
 }
 ```
 
@@ -396,7 +411,7 @@ gradients are unresolved.
 
 ## Use the pointer interface
 
-Give `hermite_rule_view` the nodes and weights for the weight function
+Give `quadLik::gaussian::hermite_rule_view` the nodes and weights for the weight function
 $\exp(-x^2)$. Keep the arrays alive while you use the rule. The `integrate()`
 function scales the rule for a standard normal distribution and uses the
 same rule for each dimension.
@@ -406,9 +421,9 @@ for problems of the same dimension. Each problem can use its own mode
 and curvature.
 
 ``` cpp
-#include <quadLik/genz-keister.h>
+#include <quadLik/gaussian/genz-keister.h>
 
-auto grid = quadLik::genz_keister(problem.n_vars(), 8);
+auto grid = quadLik::gaussian::genz_keister(problem.n_vars(), 8);
 auto result = quadLik::integrate(grid, problem, workspace);
 ```
 
@@ -418,11 +433,11 @@ grid keys and weak references. A hit in either slot bypasses the map
 mutex. Workers can share the same grid storage.
 
 ``` cpp
-#include <quadLik/genz-keister-cache.h>
+#include <quadLik/gaussian/genz-keister-cache.h>
 
-auto grid = quadLik::cached_genz_keister(problem.n_vars(), 8);
+auto grid = quadLik::gaussian::cached_genz_keister(problem.n_vars(), 8);
 auto result = quadLik::integrate(*grid, problem, workspace);
-quadLik::clear_genz_keister_cache();  // grid remains usable by this caller
+quadLik::gaussian::clear_genz_keister_cache();  // grid remains usable by this caller
 ```
 
 For an OpenMP loop over one grid, acquire the handle before the loop and
@@ -441,6 +456,7 @@ one row per point and one column per variable. Write one column of
 outputs per quantity you want to integrate.
 
 ``` cpp
+#include <quadLik/gaussian/hermite.h>
 #include <quadLik/quadrature.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
@@ -467,7 +483,7 @@ public:
 double second_moment(const arma::vec &nodes, const arma::vec &weights) {
   if (nodes.is_empty() || nodes.n_elem != weights.n_elem)
     throw std::invalid_argument("Supply one weight per node");
-  const quadLik::hermite_rule_view rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
+  const quadLik::gaussian::hermite_rule_view rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
   quadLik::simple_mem_stack<double> workspace;
 
   return quadLik::integrate(rule, squared{}, workspace)[0];
@@ -484,9 +500,9 @@ second_moment(nodes = tensor8$x, weights = tensor8$w)
 The function `second_moment()` returns 3, the expected squared norm of a
 three-dimensional standard normal vector.
 
-Use `rescale_problem` for a centered normal distribution with a
-covariance matrix. Use `rescale_shift_problem` to also supply a mean
-vector. To use `adaptive_problem`, implement the log integrand, its
+Use `quadLik::gaussian::rescale_problem` for a centered normal distribution with a
+covariance matrix. Use `quadLik::gaussian::rescale_shift_problem` to also supply a mean
+vector. To use `quadLik::gaussian::adaptive_problem`, implement the log integrand, its
 gradient, and its Hessian for the output that determines the adaptation.
 
 For the [mixed-probit example](src/probit-example.cpp),

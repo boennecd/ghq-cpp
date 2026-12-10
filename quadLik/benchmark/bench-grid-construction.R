@@ -6,7 +6,7 @@ Rcpp::sourceCpp(code = '
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T
 #endif
-#include <quadLik/genz-keister.h>
+#include <quadLik/gaussian/genz-keister.h>
 #include <chrono>
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
@@ -14,7 +14,7 @@ Rcpp::sourceCpp(code = '
 double time_build(int dimension, int level, int repetitions) {
   auto start = std::chrono::steady_clock::now();
   for(int i = 0; i < repetitions; ++i) {
-    auto grid = quadLik::genz_keister(dimension, level);
+    auto grid = quadLik::gaussian::genz_keister(dimension, level);
     asm volatile("" : : "g"(&grid) : "memory");
   }
   return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now()-start).count()/repetitions;

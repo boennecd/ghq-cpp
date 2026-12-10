@@ -2,6 +2,7 @@
 #define QUADLIK_INTEGRAND_PROBIT_TERM_H
 
 #include "quadrature.h"
+#include <RcppArmadillo.h>
 
 namespace quadLik {
 

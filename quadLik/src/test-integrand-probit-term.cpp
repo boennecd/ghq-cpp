@@ -1,3 +1,5 @@
+#include <quadLik/gaussian/hermite.h>
+#include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-probit-term.h>
 #include <testthat.h>
 
@@ -48,7 +50,7 @@ context("mixed_probit_term works as expected") {
 
     simple_mem_stack<double> mem;
     mixed_probit_term probit_prob(s, eta, z);
-    rescale_problem prob_rescaled(Sigma, probit_prob);
+    gaussian::rescale_problem prob_rescaled(Sigma, probit_prob);
 
     {
       double const res{prob_rescaled.log_integrand(point, mem)};
@@ -88,12 +90,12 @@ context("mixed_probit_term works as expected") {
                    ghq_weights[]{1.52247580425352e-09, 1.05911554771106e-06, 0.0001000044412325, 0.00277806884291276, 0.0307800338725461, 0.158488915795936, 0.412028687498898, 0.564100308726418, 0.412028687498898, 0.158488915795935, 0.030780033872546, 0.00277806884291278, 0.0001000044412325, 1.05911554771107e-06, 1.52247580425352e-09};
 
     simple_mem_stack<double> mem;
-    hermite_rule_view dat{ghq_nodes, ghq_weights, 15};
+    gaussian::hermite_rule_view dat{ghq_nodes, ghq_weights, 15};
 
     {
       mixed_probit_term<false> probit_prob(s, eta, z);
-      rescale_problem<false> prob_recaled(Sigma, probit_prob);
-      adaptive_problem prob(prob_recaled, mem);
+      gaussian::rescale_problem<false> prob_recaled(Sigma, probit_prob);
+      gaussian::adaptive_problem prob(prob_recaled, mem);
 
       auto res = integrate(dat, prob, mem);
       expect_true(res.size() == 1);
@@ -101,8 +103,8 @@ context("mixed_probit_term works as expected") {
     }
 
     mixed_probit_term<true> probit_prob(s, eta, z);
-    rescale_problem<false> prob_recaled(Sigma, probit_prob);
-    adaptive_problem prob(prob_recaled, mem);
+    gaussian::rescale_problem<false> prob_recaled(Sigma, probit_prob);
+    gaussian::adaptive_problem prob(prob_recaled, mem);
 
     auto res = integrate(dat, prob, mem);
     expect_true(res.size() == 3 + K);

@@ -1,3 +1,5 @@
+#include <quadLik/gaussian/hermite-armadillo.h>
+#include <quadLik/gaussian/hermite.h>
 #include <quadLik/quadrature-armadillo.h>
 #include <quadLik/integrand-probit-term.h>
 
@@ -44,10 +46,10 @@ double mixed_probit_example(double s, double eta, arma::vec const &z,
   quadLik::mixed_probit_term<> term(s, eta, z);
   quadLik::simple_mem_stack<double> mem;
   if(use_armadillo)
-    return quadLik::integrate(nodes, weights, arma_probit(term), mem)[0];
+    return quadLik::gaussian::integrate_hermite(nodes, weights, arma_probit(term), mem)[0];
 
-  quadLik::detail::check_tensor_dimensions(nodes.n_elem, term.n_vars(), term.n_out(), quadLik::default_batch_size);
-  quadLik::hermite_rule_view const rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
+  quadLik::gaussian::detail::check_tensor_dimensions(nodes.n_elem, term.n_vars(), term.n_out(), quadLik::default_batch_size);
+  quadLik::gaussian::hermite_rule_view const rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
   double probability;
   quadLik::integrate(&probability, rule, term, mem);
   return probability;

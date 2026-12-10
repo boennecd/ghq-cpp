@@ -2,6 +2,9 @@
 
 - Put reusable C++ headers in `inst/include/quadLik`. Include them as
   `<quadLik/header.h>` from `src`.
+- Keep the integrand independent of the integration measure. Put Gaussian rules,
+  covariance transformations, and mode adaptation in `quadLik::gaussian`.
+  Include them from `<quadLik/gaussian/...>`.
 - Put native tests in `src/test-*.cpp`. Use the Catch runner so that
   `R CMD check` runs the tests.
 - Test quadrature against a direct Monte Carlo estimate of the same

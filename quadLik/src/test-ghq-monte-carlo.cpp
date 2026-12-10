@@ -1,7 +1,9 @@
+#include <quadLik/gaussian/hermite.h>
+#include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
 #include <testthat.h>
-#include <quadLik/genz-keister.h>
+#include <quadLik/gaussian/genz-keister.h>
 #include <quadLik/integrand-probit-term.h>
 
 #include <cmath>
@@ -57,7 +59,7 @@ struct hermite_rule {
     weights = std::sqrt(arma::datum::pi) * arma::square(eigenvectors.row(0).t());
   }
 
-  quadLik::hermite_rule_view data() const {
+  quadLik::gaussian::hermite_rule_view data() const {
     return {nodes.memptr(), weights.memptr(), nodes.n_elem};
   }
 };
@@ -74,8 +76,8 @@ void check_expectation(quadLik::quadrature_problem const &problem,
   expect_true(quadrature_error < 1e-6);
   expect_true(std::abs(estimate - reference.mean) < quadrature_error + monte_carlo_error);
 
-  double const nested = quadLik::integrate(quadLik::genz_keister(problem.n_vars(), 12), problem, mem)[0];
-  double const nested_fine = quadLik::integrate(quadLik::genz_keister(problem.n_vars(), 16), problem, mem)[0];
+  double const nested = quadLik::integrate(quadLik::gaussian::genz_keister(problem.n_vars(), 12), problem, mem)[0];
+  double const nested_fine = quadLik::integrate(quadLik::gaussian::genz_keister(problem.n_vars(), 16), problem, mem)[0];
   double const nested_error = std::abs(nested - nested_fine);
   expect_true(nested_error < 2e-6);
   expect_true(std::abs(nested_fine - refined) < 1e-6);
@@ -98,9 +100,9 @@ context("Gauss-Hermite quadrature agrees with direct Monte Carlo") {
     });
 
     quadLik::expected_survival_term<false> const integrand(eta, weights, design);
-    quadLik::rescale_problem<false> const problem(covariance, integrand);
+    quadLik::gaussian::rescale_problem<false> const problem(covariance, integrand);
     quadLik::simple_mem_stack<double> mem;
-    quadLik::adaptive_problem const adaptive(problem, mem);
+    quadLik::gaussian::adaptive_problem const adaptive(problem, mem);
     check_expectation(problem, reference, mem);
     check_expectation(adaptive, reference, mem);
 
@@ -127,9 +129,9 @@ context("Gauss-Hermite quadrature agrees with direct Monte Carlo") {
     });
 
     quadLik::mixed_mult_logit_term<false> const integrand(eta, categories);
-    quadLik::rescale_problem<false> const problem(covariance, integrand);
+    quadLik::gaussian::rescale_problem<false> const problem(covariance, integrand);
     quadLik::simple_mem_stack<double> mem;
-    quadLik::adaptive_problem const adaptive(problem, mem);
+    quadLik::gaussian::adaptive_problem const adaptive(problem, mem);
     check_expectation(problem, reference, mem);
     check_expectation(adaptive, reference, mem);
   }
@@ -155,7 +157,7 @@ struct point_indicator : quadLik::quadrature_problem {
   }
 };
 
-void check_node(quadLik::genz_keister_grid const &grid, std::vector<double> location,
+void check_node(quadLik::gaussian::genz_keister_grid const &grid, std::vector<double> location,
                 double expected_weight) {
   quadLik::simple_mem_stack<double> mem;
   point_indicator indicator(std::move(location));
@@ -225,11 +227,11 @@ context("Tensor quadrature workspace") {
     }
     quadLik::integrate(result, rule.data(), problem, mem);
     expect_true(std::abs(*result - 1.) < 1e-14);
-    quadLik::integrate(result, quadLik::genz_keister(1, 2), problem, mem);
+    quadLik::integrate(result, quadLik::gaussian::genz_keister(1, 2), problem, mem);
     expect_true(std::abs(*result - 1.) < 1e-14);
     expect_true(mem.get(1) == next);
 
-    quadLik::hermite_rule_view empty{nullptr, nullptr, 0};
+    quadLik::gaussian::hermite_rule_view empty{nullptr, nullptr, 0};
     CATCH_REQUIRE_THROWS_AS(quadLik::integrate(result, empty, problem, mem), std::invalid_argument);
     expect_true(std::abs(*result - 1.) < 1e-14);
   }
@@ -253,7 +255,7 @@ context("Nested Genz-Keister quadrature") {
     } problem;
     quadLik::simple_mem_stack<double> mem;
     // Level two can refine one axis at a time.
-    auto grid = quadLik::genz_keister(2, 2);
+    auto grid = quadLik::gaussian::genz_keister(2, 2);
     expect_true(grid.n_points() == 5);
     auto mass = quadLik::integrate(grid, problem, mem);
     expect_true(std::abs(mass[0] - 1./3) < 1e-14);
@@ -263,7 +265,7 @@ context("Nested Genz-Keister quadrature") {
 
     // Level three can refine both axes. Multiply the 1D masses
     // (1/6, 2/3, 1/6) to get the nine weights of this particular rule.
-    auto square = quadLik::genz_keister(2, 3);
+    auto square = quadLik::gaussian::genz_keister(2, 3);
     expect_true(square.n_points() == 9);
     mass = quadLik::integrate(square, problem, mem);
     expect_true(std::abs(mass[0] - 4./9) < 1e-14);
@@ -275,8 +277,8 @@ context("Nested Genz-Keister quadrature") {
 
   test_that("in three dimensions level three adds the twelve edge midpoints") {
     double const a = std::sqrt(3.);
-    auto cross = quadLik::genz_keister(3, 2);
-    auto edges = quadLik::genz_keister(3, 3);
+    auto cross = quadLik::gaussian::genz_keister(3, 2);
+    auto edges = quadLik::gaussian::genz_keister(3, 3);
     expect_true(cross.n_points() == 7);   // center and six face centers
     expect_true(edges.n_points() == 19);  // the eight cube corners still lie outside the budget
     check_node(cross, {0, 0, 0}, 0.);
@@ -295,7 +297,7 @@ context("Nested Genz-Keister quadrature") {
   }
 
   test_that("in two dimensions level four adds eight points along the axes") {
-    auto grid = quadLik::genz_keister(2, 4);
+    auto grid = quadLik::gaussian::genz_keister(2, 4);
     expect_true(grid.n_points() == 17);
     double const a = std::sqrt(3.);
     // Start with the level-three square. On each axis add the difference
@@ -337,7 +339,7 @@ context("Nested Genz-Keister quadrature") {
     // At level six the joint first refinement just fits in five dimensions.
     // Each of its 32 off-axis nodes has weight (1/6)^5.
     for(size_t batch : {1u, 7u, 128u}) {
-      auto grid = quadLik::genz_keister(5, 6, batch);
+      auto grid = quadLik::gaussian::genz_keister(5, 6, batch);
       auto values = quadLik::integrate(grid, problem, mem);
       for(double w : values) expect_true(std::abs(w - std::pow(1./6., 5)) < 1e-16);
     }
@@ -348,7 +350,7 @@ context("Nested Genz-Keister quadrature") {
     for(unsigned level = 1; level <= 16; ++level) {
       for(unsigned d = 1; d <= (level <= 6 ? 3u : 1u); ++d) {
         moments problem(d, 2 * level - 1);
-        auto const grid = quadLik::genz_keister(d, level, 7);
+        auto const grid = quadLik::gaussian::genz_keister(d, level, 7);
         auto const result = quadLik::integrate(grid, problem, mem);
         expect_true(problem.post_calls == 1);
         for(size_t i = 0; i < result.size(); ++i) {
@@ -365,11 +367,11 @@ context("Nested Genz-Keister quadrature") {
         }
       }
     }
-    expect_true(quadLik::genz_keister(5, 3).n_points() == 51);
-    expect_true(quadLik::genz_keister(5, 7).n_points() == 2033);
-    CATCH_REQUIRE_THROWS_AS(quadLik::genz_keister(2, 0), std::invalid_argument);
-    CATCH_REQUIRE_THROWS_AS(quadLik::genz_keister(2, 17), std::invalid_argument);
-    CATCH_REQUIRE_THROWS_AS(quadLik::genz_keister(512, 16), std::length_error);
+    expect_true(quadLik::gaussian::genz_keister(5, 3).n_points() == 51);
+    expect_true(quadLik::gaussian::genz_keister(5, 7).n_points() == 2033);
+    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::genz_keister(2, 0), std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::genz_keister(2, 17), std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::genz_keister(512, 16), std::length_error);
   }
 
   test_that("probit and logit times probit agree with independent Gaussian expectations") {
@@ -387,13 +389,13 @@ context("Nested Genz-Keister quadrature") {
       return p * p0 * p2;
     });
     simple_mem_stack<double> mem;
-    rescale_problem<> joint(covariance, combined), marginal(covariance, probit);
-    adaptive_problem adapted_joint(joint, mem), adapted_marginal(marginal, mem);
+    gaussian::rescale_problem<> joint(covariance, combined), marginal(covariance, probit);
+    gaussian::adaptive_problem adapted_joint(joint, mem), adapted_marginal(marginal, mem);
     check_expectation(joint, reference, mem);
     check_expectation(adapted_joint, reference, mem);
     double const sd = std::sqrt(1.2*1.2 + arma::as_scalar(z.t() * covariance * z));
     double const exact = 0.5 * std::erfc(0.2 / (sd * std::sqrt(2.)));
-    auto const grid = genz_keister(2, 16);
+    auto const grid = gaussian::genz_keister(2, 16);
     expect_true(std::abs(integrate(grid, marginal, mem)[0] - exact) < 1e-12);
     expect_true(std::abs(integrate(grid, adapted_marginal, mem)[0] - exact) < 1e-12);
   }
@@ -415,16 +417,16 @@ context("Nested Genz-Keister quadrature") {
     auto tensor_pair = [&](unsigned i, unsigned j, quadrature_problem const &problem) {
       auto half_rule = [](unsigned level) {
         size_t r = 0;
-        while(r + 1 < 7 && detail::gk_cost[r + 1] < level) ++r;
+        while(r + 1 < 7 && gaussian::detail::gk_cost[r + 1] < level) ++r;
         return r;
       };
       auto const rx = half_rule(i), ry = half_rule(j);
       std::vector<double> out(problem.n_out()), value(problem.n_out());
-      for(int ix = 1 - int(detail::gk_half_size[rx]); ix < int(detail::gk_half_size[rx]); ++ix)
-        for(int iy = 1 - int(detail::gk_half_size[ry]); iy < int(detail::gk_half_size[ry]); ++iy) {
-          double x[] = {std::copysign(detail::gk_abscissae[std::abs(ix)], double(ix)) * std::sqrt(2.),
-                        std::copysign(detail::gk_abscissae[std::abs(iy)], double(iy)) * std::sqrt(2.)};
-          double w = detail::gk_weights[rx][std::abs(ix)] * detail::gk_weights[ry][std::abs(iy)]
+      for(int ix = 1 - int(gaussian::detail::gk_half_size[rx]); ix < int(gaussian::detail::gk_half_size[rx]); ++ix)
+        for(int iy = 1 - int(gaussian::detail::gk_half_size[ry]); iy < int(gaussian::detail::gk_half_size[ry]); ++iy) {
+          double x[] = {std::copysign(gaussian::detail::gk_abscissae[std::abs(ix)], double(ix)) * std::sqrt(2.),
+                        std::copysign(gaussian::detail::gk_abscissae[std::abs(iy)], double(iy)) * std::sqrt(2.)};
+          double w = gaussian::detail::gk_weights[rx][std::abs(ix)] * gaussian::detail::gk_weights[ry][std::abs(iy)]
                      / arma::datum::pi;
           mem.reset();
           problem.eval(x, 1, value.data(), mem);
@@ -433,15 +435,15 @@ context("Nested Genz-Keister quadrature") {
       return out;
     };
     for(auto term : terms) {
-      rescale_shift_problem<true> model(covariance, z, *term);
-      adaptive_problem adapted(model, mem);
+      gaussian::rescale_shift_problem<true> model(covariance, z, *term);
+      gaussian::adaptive_problem adapted(model, mem);
       auto const target = integrate(ref.data(), adapted, mem);
       auto const check = integrate(coarse.data(), adapted, mem);
       for(auto problem : {static_cast<quadrature_problem const *>(&model),
                           static_cast<quadrature_problem const *>(&adapted)}) {
         for(unsigned k : {3u, 5u, 7u, 12u, 16u}) {
           CATCH_CAPTURE(k);
-          auto grid = genz_keister(2, k, 11);
+          auto grid = gaussian::genz_keister(2, k, 11);
           auto result = integrate(grid, *problem, mem);
           std::vector<double> oracle(result.size());
           for(unsigned i = 1; i <= k; ++i) {

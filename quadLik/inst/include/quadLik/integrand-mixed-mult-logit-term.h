@@ -2,6 +2,7 @@
 #define QUADLIK_INTEGRAND_MIXED_MULT_LOGIT_TERM_H
 
 #include "quadrature.h"
+#include <RcppArmadillo.h>
 
 namespace quadLik {
 

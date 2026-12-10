@@ -8,7 +8,7 @@
 #include <memory>
 #include <mutex>
 
-namespace quadLik {
+namespace quadLik::gaussian {
 namespace detail {
 using grid_key = std::array<size_t, 3>;
 using grid_handle = std::shared_ptr<const genz_keister_grid>;
@@ -137,5 +137,5 @@ cached_genz_keister(size_t dim, size_t level, size_t target_size = default_batch
 inline void clear_genz_keister_cache() {
   detail::shared_gk_cache().clear();
 }
-} // namespace quadLik
+} // namespace quadLik::gaussian
 #endif

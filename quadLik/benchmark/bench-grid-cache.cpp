@@ -1,7 +1,7 @@
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T
 #endif
-#include <quadLik/genz-keister-cache.h>
+#include <quadLik/gaussian/genz-keister-cache.h>
 #include <chrono>
 #include <omp.h>
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
@@ -9,7 +9,7 @@
 
 using namespace quadLik;
 using clock_type = std::chrono::steady_clock;
-inline void observe(genz_keister_grid const *grid) {
+inline void observe(gaussian::genz_keister_grid const *grid) {
   asm volatile("" : : "g"(grid) : "memory");
 }
 
@@ -19,13 +19,13 @@ double bench_cache(int threads, int iterations, std::string method, bool alterna
   if(threads < 1 || iterations < 1) Rcpp::stop("Positive workers and iterations required");
   bool const prepared = method == "prepared";
   if(!prepared && method != "cached") Rcpp::stop("Unknown method");
-  auto a = cached_genz_keister(3,8), b = cached_genz_keister(3,9);
+  auto a = gaussian::cached_genz_keister(3,8), b = gaussian::cached_genz_keister(3,9);
   clock_type::time_point start, stop;
   int actual = 0;
 #pragma omp parallel num_threads(threads)
   {
-    cached_genz_keister(3,8);
-    cached_genz_keister(3,9);
+    gaussian::cached_genz_keister(3,8);
+    gaussian::cached_genz_keister(3,9);
 #pragma omp barrier
 #pragma omp master
     {
@@ -37,7 +37,7 @@ double bench_cache(int threads, int iterations, std::string method, bool alterna
       size_t j = alternate ? i % 2 : 0;
       if(prepared) observe(j ? b.get() : a.get());
       else {
-        auto handle = cached_genz_keister(3,8+j);
+        auto handle = gaussian::cached_genz_keister(3,8+j);
         observe(handle.get());
       }
     }

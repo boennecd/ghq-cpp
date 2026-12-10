@@ -1,13 +1,13 @@
 #ifndef QUADLIK_RCPP_RULE_H
 #define QUADLIK_RCPP_RULE_H
 
-#include "quadrature-armadillo.h"
+#include "hermite-armadillo.h"
 
-namespace quadLik {
+namespace quadLik::gaussian {
 
 // Accept one fastGHQuad rule for tensor GHQ.
 // The R list owns the numeric buffers for the duration of this call.
-inline std::vector<double> integrate_r_rule(Rcpp::List const &input,
+inline std::vector<double> integrate_hermite_r_rule(Rcpp::List const &input,
                                             quadrature_problem const &problem,
                                             simple_mem_stack<double> &mem,
                                             size_t target_size = default_batch_size) {
@@ -21,5 +21,5 @@ inline std::vector<double> integrate_r_rule(Rcpp::List const &input,
   detail::check_tensor_dimensions(tensor.n_nodes, problem.n_vars(), problem.n_out(), target_size);
   return integrate(tensor, problem, mem, target_size);
 }
-} // namespace quadLik
+} // namespace quadLik::gaussian
 #endif

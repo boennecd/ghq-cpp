@@ -1,3 +1,5 @@
+#include <quadLik/gaussian/hermite.h>
+#include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
 #include <quadLik/integrand-probit-term.h>
@@ -6,7 +8,7 @@ using namespace quadLik;
 
 static simple_mem_stack<double> R_mem;
 
-hermite_rule_view vecs_to_ghq_data(arma::vec const &weights, arma::vec const &nodes){
+gaussian::hermite_rule_view vecs_to_ghq_data(arma::vec const &weights, arma::vec const &nodes){
   if(nodes.size() != weights.size())
     throw std::invalid_argument("nodes.size() != weights.size()");
   return { nodes.memptr(), weights.memptr(), nodes.size() };
@@ -45,13 +47,13 @@ double expected_survival_term_to_R
    bool const use_adaptive = true){
   simple_mem_stack<double>::scope scratch(R_mem);
   expected_survival_term<false> surv_term(eta, ws, M);
-  rescale_problem<false> prob(Sigma, surv_term);
+  gaussian::rescale_problem<false> prob(Sigma, surv_term);
 
   auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
 
   std::vector<double> res;
   if(use_adaptive){
-    adaptive_problem prob_adap(prob, R_mem);
+    gaussian::adaptive_problem prob_adap(prob, R_mem);
     res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
 
   } else
@@ -97,13 +99,13 @@ double mixed_mult_logit_term_to_R
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit_term(eta, which_category);
-  rescale_problem<false> prob(Sigma, logit_term);
+  gaussian::rescale_problem<false> prob(Sigma, logit_term);
 
   auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
 
   std::vector<double> res;
   if(use_adaptive){
-    adaptive_problem prob_adap(prob, R_mem);
+    gaussian::adaptive_problem prob_adap(prob, R_mem);
     res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
 
   } else
@@ -124,13 +126,13 @@ Rcpp::NumericVector mixed_mult_logit_term_grad
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<true> logit_term(eta, which_category);
-  rescale_problem<false> prob(Sigma, logit_term);
+  gaussian::rescale_problem<false> prob(Sigma, logit_term);
 
   auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
 
   std::vector<double> res;
   if(use_adaptive){
-    adaptive_problem prob_adap(prob, R_mem);
+    gaussian::adaptive_problem prob_adap(prob, R_mem);
     res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
 
   } else
@@ -161,13 +163,13 @@ double mixed_mult_logit_n_probit_term
   mixed_mult_logit_term<false> logit(eta, which_category);
   mixed_probit_term<false> probit(s, eta_probit, z);
   combined_problem prob_comb({&logit, &probit});
-  rescale_problem<false> prob_scaled(Sigma, prob_comb);
+  gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
 
   auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
 
   std::vector<double> res;
   if(use_adaptive){
-    adaptive_problem prob_adap(prob_scaled, R_mem);
+    gaussian::adaptive_problem prob_adap(prob_scaled, R_mem);
     res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
 
   } else

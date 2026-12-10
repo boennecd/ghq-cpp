@@ -2,36 +2,19 @@
 #define QUADLIK_QUADRATURE_H
 
 #include "simple-mem-stack.h"
-#include <RcppArmadillo.h>
+#include <utility>
 #include <algorithm>
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
-#include <psqn-bfgs.h>
 
 namespace quadLik {
 
 inline constexpr size_t default_batch_size = 128;
 
-/**
- * Base class for integration under a multivariate normal distribution. It specifies
- * the dimension of the random effects and the number of outputs. The integrals
- * have the form
- *
- *   int phi(x)g(x)dx
- *
- * where phi(x) is a given dimensional standard multivariate normal
- * distribution. The class also computes g(x). The integrals can be extended
- * to
- *
- *   int phi(x; mu, Sigma)g(x) dx
- *
- * with the rescale_problem and rescale_shift_problem classes.
- *
- * To perform adaptive quadrature for one of the elements of g,
- * say g_i, the class also has member functions to compute log g_i(x), the
- * gradient of it, and the Hessian.
- */
+/// Supply g(x) at the points requested by the rule. The rule defines the
+/// domain and integration measure. Fixed rules only require eval() and the
+/// dimensions. Adaptation can also use derivatives of log g(x).
 struct quadrature_problem {
   /// the number of variables
   virtual size_t n_vars() const = 0;
@@ -82,108 +65,34 @@ struct quadrature_problem {
   virtual ~quadrature_problem() = default;
 };
 
-/// Gauss-Hermite quadrature nodes and weights
-struct hermite_rule_view {
-  double const * nodes, * weights;
-  size_t n_nodes;
-};
+/// A rule defines integrate_rule(out, rule, problem, workspace, ...) in its
+/// own namespace. It writes one value per output and calls post_process().
+/// The output buffer must be disjoint from the integration inputs. Dispatch
+/// restores the caller's workspace on return or exception. A rule that keeps
+/// live scratch across a callback must give that callback its own scope.
+template<class Rule, class... Options>
+inline void integrate(double *out, Rule const &rule, quadrature_problem const &problem,
+                      simple_mem_stack<double> &workspace, Options&&... options) {
+  simple_mem_stack<double>::scope rule_memory(workspace);
+  integrate_rule(out, rule, problem, workspace, std::forward<Options>(options)...);
+}
 
-/**
- * performs Gauss-Hermite quadrature. The target_size is the maximum number of
- * integrands to simultaneously process. However, at least the number of
- * quadrature nodes is simultaneously processed.
- *
- * The result buffer must hold problem.n_out() values and be disjoint from
- * the integration inputs.
- */
-inline void integrate
-  (double * __restrict__ res, hermite_rule_view const &ghq_data_in,
-   quadrature_problem const &problem, simple_mem_stack<double> &mem,
-   size_t const target_size = default_batch_size);
-
-/// overload where the user does not pre-allocated memory
-inline std::vector<double> integrate
-  (hermite_rule_view const &ghq_data_in, quadrature_problem const &problem,
-   simple_mem_stack<double> &mem, size_t const target_size = default_batch_size){
-  std::vector<double> out(problem.n_out());
-  integrate(out.data(), ghq_data_in, problem, mem, target_size);
-  return out;
+template<class Rule, class... Options>
+inline std::vector<double> integrate(Rule const &rule, quadrature_problem const &problem,
+                                     simple_mem_stack<double> &workspace, Options&&... options) {
+  std::vector<double> result(problem.n_out());
+  quadLik::integrate(result.data(), rule, problem, workspace, std::forward<Options>(options)...);
+  return result;
 }
 
 /**
- * Takes the integral
- *
- *   int phi(x)g(x)dx
- *
- * and makes is adaptive by working with
- *
- *   int phi(x, mu, Psi)phi(x, mu, Psi)^(-1)phi(x)g(x)dx
- *
- * where mu is the mode of the log of the integrand and Psi is the inverse of
- * the negative Hessian of the log of the integrand. This is then transformed to
- *
- *   |Psi|^(1/2)int phi(x)[phi(x)^(-1)phi(mu + C.x)g(mu + C.x)]dx
- *                        |-----------------------------------|
- *                                        h(x)
- *
- * where C.C^T = Psi is the Cholesky decomposition of Psi.
- */
-class adaptive_problem final : public quadrature_problem  {
-  quadrature_problem const &problem;
-  size_t const v_n_vars{problem.n_vars()},
-               v_n_out{problem.n_out()};
-
-  /**
-   * the Cholesky decomposition of the -H^(-1) where H is the Hessian at the
-   * mode
-   */
-  arma::mat C;
-  /// the mode
-  arma::vec mu;
-  /// the square root of the determinant of C^T.C
-  double sq_C_deter;
-
-public:
-  /// class used to find the mode
-  class mode_problem final : public PSQN::problem {
-    quadrature_problem const &problem;
-    simple_mem_stack<double> &mem;
-    PSQN::psqn_uint const v_n_vars = problem.n_vars();
-
-  public:
-    mode_problem(quadrature_problem const &problem, simple_mem_stack<double> &mem);
-
-    PSQN::psqn_uint size() const { return v_n_vars; }
-    double func(double const *val);
-
-    double grad(double const * __restrict__ val,
-                double       * __restrict__ gr);
-    void hess(double const *val, double *out);
-  };
-
-  adaptive_problem
-    (quadrature_problem const &problem, simple_mem_stack<double> &mem,
-     double const rel_eps = 1e-6, PSQN::psqn_uint const max_it = 1000L,
-     double const c1 = .0001, double const c2 = .9, double const gr_tol = -1);
-
-  size_t n_vars() const { return v_n_vars; }
-  size_t n_out() const { return v_n_out; }
-
-  void eval
-  (double const *points, size_t const n_points, double * __restrict__ outs,
-   simple_mem_stack<double> &mem) const;
-
-  void post_process(double *res, simple_mem_stack<double> &mem) const;
-};
-
-/**
- * The class takes multiple problems g_1(x), g_2(x), ..., g_l(x) and assumes
- * that
+ * The class takes multiple problems g_1(x), g_2(x), ..., g_l(x) and requires
+ * strictly positive factor values when computing product derivatives. It assumes
  *
  *  1. the first entries, g_(11)(x), g_(21)(x), ..., g_(l1)(x), are for the
  *     integral
  *
- *       A = int phi(x) prod_(i = 1)^l g_(i1)(x) dx
+ *       A = int prod_(i = 1)^l g_(i1)(x) dmu(x)
  *
  *  2. the remaining entries are derivatives in the form of
  *
@@ -194,7 +103,7 @@ public:
  * derivatives are stored in the order the problems are passed and can be
  * computed with
  *
- *   int phi(x) g_j'(x) / g_(j1)(x)prod_(i = 1)^l g_(i1)(x) dx
+ *   int g_j'(x) / g_(j1)(x)prod_(i = 1)^l g_(i1)(x) dmu(x)
  */
 class combined_problem final : public quadrature_problem  {
   std::vector<quadrature_problem const *> problems;
@@ -219,120 +128,6 @@ class combined_problem final : public quadrature_problem  {
 
 public:
   combined_problem(std::vector<quadrature_problem const *> const &problems);
-
-  size_t n_vars() const { return v_n_vars; }
-  size_t n_out() const { return v_n_out; }
-
-  void eval
-    (double const *points, size_t const n_points, double * __restrict__ outs,
-     simple_mem_stack<double> &mem) const;
-
-  double log_integrand
-    (double const *point, simple_mem_stack<double> &mem) const;
-
-  double log_integrand_grad
-    (double const *point, double * __restrict__ grad,
-     simple_mem_stack<double> &mem) const;
-
-  void log_integrand_hess
-    (double const *point, double *hess,
-     simple_mem_stack<double> &mem) const;
-
-  void post_process(double *res, simple_mem_stack<double> &mem) const;
-};
-
-/**
- * Rescales a problem from and to
- *
- *   A = int phi(x; 0, Sigma)g(x) dx = int phi(x)g(C.x) dx
- *
- * where C.C^T = Sigma is the Cholesky decomposition. If the passed problem
- * is multivariate, then it is assumed that the first element of the output
- * is the integrand of A of interest.
- *
- * The derivatives w.r.t. Sigma can be computed and are appended after those of
- * g. These are given by
- *
- *   1/2 Sigma^(-1)
- *     [int (x.x^T - Sigma) phi(x; 0, Sigma)g(x)dx]Sigma^(-1)
- *    = 1/2 C^(-T)[int (x.x^T - I) phi(x)g(C.x)dx]C^(-1)
- *
- * so we need to compute
- *
- *   int x.x^T phi(x)g(C.x)dx
- *
- * Thus, this is stored as the last elements and the final derivatives can be
- * computed with the post_process member function. Only the upper triangle is
- * stored during the quadrature.
- */
-template<bool comp_grad = false>
-class rescale_problem final : public quadrature_problem  {
-  arma::mat const Sigma_chol;
-  quadrature_problem const &inner_problem;
-
-  size_t const v_n_vars = Sigma_chol.n_cols,
-            n_out_inner{inner_problem.n_out()},
-                v_n_out{comp_grad ? n_out_inner + v_n_vars * v_n_vars
-                                  : n_out_inner};
-
-  double * rescale(double const *point, simple_mem_stack<double> &mem) const;
-
-public:
-  rescale_problem(arma::mat const &Sigma, quadrature_problem const &inner_problem);
-
-  size_t n_vars() const { return v_n_vars; }
-  size_t n_out() const { return v_n_out; }
-
-  void eval
-    (double const *points, size_t const n_points, double * __restrict__ outs,
-     simple_mem_stack<double> &mem) const;
-
-  double log_integrand
-    (double const *point, simple_mem_stack<double> &mem) const;
-
-  double log_integrand_grad
-    (double const *point, double * __restrict__ grad,
-     simple_mem_stack<double> &mem) const;
-
-  void log_integrand_hess
-    (double const *point, double *hess,
-     simple_mem_stack<double> &mem) const;
-
-  /**
-   * computes the derivatives w.r.t. Sigma given the final output and assuming
-   * that the first element is the integral value.
-   */
-  void post_process(double *res, simple_mem_stack<double> &mem) const;
-};
-
-/**
- * Like rescale_problem but for
- *
- *   A = int phi(x; m, Sigma)g(x) dx = int phi(x)g(C.x + m) dx
- *
- * The derivatives are w.r.t. Sigma and m. The derivatives for m are first.
- * This requires that we compute
- *
- *   int x phi(x)g(C.x + m)dx
- */
-template<bool comp_grad = false>
-class rescale_shift_problem final : public quadrature_problem  {
-  arma::vec const &m;
-  arma::mat const Sigma_chol;
-  quadrature_problem const &inner_problem;
-
-  size_t const v_n_vars = Sigma_chol.n_cols,
-    n_out_inner{inner_problem.n_out()},
-    v_n_out{comp_grad ? n_out_inner + v_n_vars * (v_n_vars + 1)
-                      : n_out_inner};
-
-  double * rescale_center
-    (double const *point, simple_mem_stack<double> &mem) const;
-
-public:
-  rescale_shift_problem
-    (arma::mat const &Sigma, arma::vec const &m,
-     quadrature_problem const &inner_problem);
 
   size_t n_vars() const { return v_n_vars; }
   size_t n_out() const { return v_n_out; }

@@ -1,12 +1,12 @@
 #ifndef QUADLIK_GENZ_KEISTER_H
 #define QUADLIK_GENZ_KEISTER_H
 
-#include "quadrature.h"
+#include "../detail/accumulate-batch.h"
 #include <limits>
 #include "detail/genz-keister-data.h"
 #include <array>
 
-namespace quadLik {
+namespace quadLik::gaussian {
 namespace detail {
 inline void check_sparse_batch(size_t dim, size_t outputs, size_t target_size) {
   if(dim == 0 || dim > 512 || target_size == 0)
@@ -19,10 +19,9 @@ inline void check_sparse_batch(size_t dim, size_t outputs, size_t target_size) {
 
 } // namespace detail
 
-
 class genz_keister_grid;
 /// Write n_out() values to a result buffer disjoint from the integration inputs.
-inline void integrate(double * __restrict__ res, genz_keister_grid const &grid, quadrature_problem const &problem,
+inline void integrate_rule(double * __restrict__ res, genz_keister_grid const &grid, quadrature_problem const &problem,
                 simple_mem_stack<double> &mem);
 
 /// Owns the standardized nodes and signed weights for repeated integrations.
@@ -39,7 +38,7 @@ public:
     return sizeof(*this) + (points.capacity() + weights.capacity()) * sizeof(double);
   }
 
-  friend void integrate(double * __restrict__ res, genz_keister_grid const &grid,
+  friend void integrate_rule(double * __restrict__ res, genz_keister_grid const &grid,
                   quadrature_problem const &problem, simple_mem_stack<double> &mem) {
     if(problem.n_vars() != grid.dimension)
       throw std::invalid_argument("Genz-Keister grid dimension differs from the problem");
@@ -48,27 +47,18 @@ public:
       return;
     size_t const capacity = std::min(grid.batch_size, grid.n_points());
     detail::check_sparse_batch(grid.dimension, outputs, capacity);
-    simple_mem_stack<double>::scope integration_memory(mem);
     double *outs = mem.get(capacity * outputs);
     std::fill_n(res, outputs, 0.);
     for(size_t start = 0; start < grid.n_points();) {
       size_t const n = std::min(capacity, grid.n_points() - start);
       // Each batch directly views the next contiguous block of stored coordinates.
-      detail::accumulate_batch(res, outputs, outs, n, grid.points.data() + start * grid.dimension,
+      quadLik::detail::accumulate_batch(res, outputs, outs, n, grid.points.data() + start * grid.dimension,
                                grid.weights.data() + start, problem, mem);
       start += n;
     }
     problem.post_process(res, mem);
   }
 };
-
-inline std::vector<double> integrate(genz_keister_grid const &grid, quadrature_problem const &problem,
-                               simple_mem_stack<double> &mem) {
-  std::vector<double> result(problem.n_out());
-  integrate(result.data(), grid, problem, mem);
-  return result;
-}
-
 
 /// Construct the nested normal-weight Smolyak rule of level 1..16.
 /// The returned grid owns its standard-normal nodes and signed weights.
@@ -182,5 +172,6 @@ inline genz_keister_grid genz_keister(size_t dim, size_t level, size_t target_si
   return grid;
 }
 
-} // namespace quadLik
+} // namespace quadLik::gaussian
+
 #endif

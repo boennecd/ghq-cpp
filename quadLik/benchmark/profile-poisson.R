@@ -8,8 +8,8 @@ Rcpp::DataFrame profile_poisson(arma::vec y, arma::vec eta, arma::mat Z, arma::m
                                 Rcpp::List levels, Rcpp::List coarse, Rcpp::List fine,
                                 Rcpp::IntegerVector orders, int repeats) {
   poisson_cluster cluster(y, eta, Z);
-  quadLik::rescale_problem<> problem(Sigma, cluster);
-  std::vector<quadLik::hermite_rule_view> rules;
+  quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
+  std::vector<quadLik::gaussian::hermite_rule_view> rules;
   for(SEXP entry : levels) rules.push_back(quadrature_benchmark::view(Rcpp::List(entry)));
   return quadrature_benchmark::profile(problem, rules, quadrature_benchmark::view(coarse), quadrature_benchmark::view(fine), orders, repeats);
 }'

@@ -1,7 +1,8 @@
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T
 #endif
-#include <quadLik/genz-keister-cache.h>
+#include <quadLik/gaussian/transform.h>
+#include <quadLik/gaussian/genz-keister-cache.h>
 #include "benchmark-model.h"
 #include <chrono>
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
@@ -15,10 +16,10 @@ Rcpp::DataFrame time_stream(const quadrature_problem &a, const quadrature_proble
                             Rcpp::IntegerVector sequence, int repeats) {
   simple_mem_stack<double> mem;
   std::array<quadrature_problem const *,2> models{&a, &b};
-  std::array<genz_keister_grid,2> grids{genz_keister(a.n_vars(),level), genz_keister(b.n_vars(),level)};
+  std::array<gaussian::genz_keister_grid,2> grids{gaussian::genz_keister(a.n_vars(),level), gaussian::genz_keister(b.n_vars(),level)};
   std::array<std::vector<double>,2> expected;
   for(size_t j = 0; j < models.size(); ++j) {
-    adaptive_problem fit(*models[j], mem);
+    gaussian::adaptive_problem fit(*models[j], mem);
     expected[j] = integrate(grids[j], fit, mem);
   }
   std::vector<std::string> path;
@@ -32,18 +33,18 @@ Rcpp::DataFrame time_stream(const quadrature_problem &a, const quadrature_proble
   const char *names[] = {"prepared", "uncached", "cache_empty_start", "cache_warm_start"};
   for(int r = -1; r < repeats; ++r) for(int j = 0; j < 4; ++j) {
     int const method = (j + r + 1) % 4;
-    if(method == 2 || method == 3) clear_genz_keister_cache();
-    if(method == 3) for(auto model : models) cached_genz_keister(model->n_vars(),level);
+    if(method == 2 || method == 3) gaussian::clear_genz_keister_cache();
+    if(method == 3) for(auto model : models) gaussian::cached_genz_keister(model->n_vars(),level);
     double total = 0;
     for(size_t index : selection) {
       auto const &model = *models[index];
       simple_mem_stack<double>::scope scratch(mem);
       auto start = clock_type::now();
-      adaptive_problem fit(model, mem);
+      gaussian::adaptive_problem fit(model, mem);
       std::vector<double> value;
       if(method == 0) value = integrate(grids[index], fit, mem);
-      else if(method == 1) value = integrate(genz_keister(model.n_vars(),level), fit, mem);
-      else value = integrate(*cached_genz_keister(model.n_vars(),level), fit, mem);
+      else if(method == 1) value = integrate(gaussian::genz_keister(model.n_vars(),level), fit, mem);
+      else value = integrate(*gaussian::cached_genz_keister(model.n_vars(),level), fit, mem);
       total += std::chrono::duration<double,std::micro>(clock_type::now()-start).count();
       if(value != expected[index]) Rcpp::stop("Dimension switch changed output");
     }

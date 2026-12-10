@@ -1,5 +1,7 @@
+#include <quadLik/gaussian/hermite.h>
+#include <quadLik/gaussian/transform.h>
 #include <quadLik/quadrature.h>
-#include <quadLik/derivative-check.h>
+#include <quadLik/gaussian/derivative-check.h>
 #include <testthat.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
 
@@ -45,15 +47,15 @@ arma::uvec const which_cat1{0, 1},
  n <- NCOL(Sigma)
  */
 
-context("combined_problem and rescale_shift_problem works as expected") {
+context("combined_problem and gaussian::rescale_shift_problem works as expected") {
   test_that("shifted mixed logit passes the adaptive GHQ derivative check") {
     simple_mem_stack<double> mem;
     mixed_mult_logit_term<false> logit1(eta1, which_cat1),
                                  logit2(eta2, which_cat2);
     combined_problem combined({&logit1, &logit2});
-    rescale_shift_problem<false> problem(Sigma, mu, combined);
+    gaussian::rescale_shift_problem<false> problem(Sigma, mu, combined);
 
-    auto const result = check_adaptive_derivatives(
+    auto const result = gaussian::check_adaptive_derivatives(
       problem, {{0., 0., 0.}, {.2, .4, -.3}, {-.5, .2, .6}}, mem);
     expect_true(result.passed());
   }
@@ -88,7 +90,7 @@ context("combined_problem and rescale_shift_problem works as expected") {
                                  logit_term2(eta2, which_cat2);
 
     combined_problem prob_comb({&logit_term1, &logit_term2});
-    rescale_shift_problem<false> prob(Sigma, mu, prob_comb);
+    gaussian::rescale_shift_problem<false> prob(Sigma, mu, prob_comb);
 
     expect_true
       (std::abs(prob.log_integrand(point, mem) - true_fn) <
@@ -155,15 +157,15 @@ context("combined_problem and rescale_shift_problem works as expected") {
                    ghq_weights[]{1.52247580425352e-09, 1.05911554771106e-06, 0.0001000044412325, 0.00277806884291276, 0.0307800338725461, 0.158488915795936, 0.412028687498898, 0.564100308726418, 0.412028687498898, 0.158488915795935, 0.030780033872546, 0.00277806884291278, 0.0001000044412325, 1.05911554771107e-06, 1.52247580425352e-09};
 
     simple_mem_stack<double> mem;
-    hermite_rule_view dat{ghq_nodes, ghq_weights, 15};
+    gaussian::hermite_rule_view dat{ghq_nodes, ghq_weights, 15};
 
     {
       mixed_mult_logit_term<false> logit_term1(eta1, which_cat1),
                                    logit_term2(eta2, which_cat2);
 
       combined_problem prob_comb({&logit_term1, &logit_term2});
-      rescale_shift_problem<false> prob(Sigma, mu, prob_comb);
-      adaptive_problem prob_adap(prob, mem);
+      gaussian::rescale_shift_problem<false> prob(Sigma, mu, prob_comb);
+      gaussian::adaptive_problem prob_adap(prob, mem);
 
       auto res = integrate(dat, prob_adap, mem);
       expect_true(res.size() == 1);
@@ -174,8 +176,8 @@ context("combined_problem and rescale_shift_problem works as expected") {
                                 logit_term2(eta2, which_cat2);
 
     combined_problem prob_comb({&logit_term1, &logit_term2});
-    rescale_shift_problem<true> prob(Sigma, mu, prob_comb);
-    adaptive_problem prob_adap(prob, mem);
+    gaussian::rescale_shift_problem<true> prob(Sigma, mu, prob_comb);
+    gaussian::adaptive_problem prob_adap(prob, mem);
 
     auto res = integrate(dat, prob_adap, mem);
 

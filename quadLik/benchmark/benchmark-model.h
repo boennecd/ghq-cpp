@@ -1,4 +1,5 @@
 #pragma once
+#include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
 #include <quadLik/integrand-probit-term.h>
@@ -18,6 +19,6 @@ auto with_model(std::string const &name, arma::mat const &eta, arma::mat const &
   else if(name == "logit") term = &logit;
   else if(name == "survival") term = &survival;
   else if(name != "logit_probit") Rcpp::stop("Unknown integrand");
-  quadLik::rescale_problem<false> model(Sigma, *term);
+  quadLik::gaussian::rescale_problem<false> model(Sigma, *term);
   return run(model);
 }

@@ -1,13 +1,13 @@
 #ifndef QUADLIK_DERIVATIVE_CHECK_H
 #define QUADLIK_DERIVATIVE_CHECK_H
 
-#include "quadrature.h"
-#include "numerical-differentiation.h"
+#include "transform.h"
+#include "../numerical-differentiation.h"
 #include <functional>
 #include <numeric>
 #include <utility>
 
-namespace quadLik {
+namespace quadLik::gaussian {
 
 using derivative_evaluator = std::function<void(double const *, double *)>;
 
@@ -53,7 +53,7 @@ struct derivative_check_result {
  *
  * Example for a two-variable problem
  *   quadLik::simple_mem_stack<double> mem;
- *   auto result = quadLik::check_adaptive_derivatives(
+ *   auto result = quadLik::gaussian::check_adaptive_derivatives(
  *     problem, {{0., 0.}, {0.5, -0.5}}, mem);
  *   bool ok = result.passed();
  */
@@ -148,6 +148,6 @@ inline derivative_check_result check_adaptive_derivatives(
   return result;
 }
 
-} // namespace quadLik
+} // namespace quadLik::gaussian
 
 #endif

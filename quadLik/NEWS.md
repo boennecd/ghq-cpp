@@ -5,15 +5,18 @@
   Recompile downstream packages after updating their sources.
 - Include `<quadLik/quadrature.h>` or `<quadLik/quadrature-armadillo.h>`
   in place of `ghq.h` or `ghq-armadillo.h`. Use `quadrature_problem` for
-  `ghq_problem`, `integrate()` for `ghq()`, and `hermite_rule_view` for
-  `ghq_data`. Use `check_adaptive_derivatives()` for `check_adaptive_ghq()`.
+  `ghq_problem`, `integrate()` for `ghq()`, and `quadLik::gaussian::hermite_rule_view` for
+  `ghq_data`. Use `quadLik::gaussian::check_adaptive_derivatives()` for `check_adaptive_ghq()`.
 
-- Use `genz_keister(dimension, level)` for a reusable nested normal-weight
+- Include Gaussian rule and transformation headers from `<quadLik/gaussian/>`.
+  For raw Hermite nodes and weights, use `gaussian::integrate_hermite()`
+  with Armadillo vectors or `gaussian::integrate_hermite_r_rule()` with an R list.
+- Use `quadLik::gaussian::genz_keister(dimension, level)` for a reusable nested normal-weight
   quadrature rule. Choose levels 1 through 16 for fixed or adaptive integration.
 - Preparing a Genz–Keister grid now writes sign variants in batches and computes
   only the final weight needed at each leaf.
-- Use `cached_genz_keister()` to share prepared grids across workers. Call
-  `clear_genz_keister_cache()` to release the cache’s ownership.
+- Use `quadLik::gaussian::cached_genz_keister()` to share prepared grids across workers. Call
+  `quadLik::gaussian::clear_genz_keister_cache()` to release the cache’s ownership.
 - Mixed multinomial logit gradient evaluation now processes adjacent points
   together and reuses the output buffer.
 
