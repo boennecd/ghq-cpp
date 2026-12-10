@@ -15,9 +15,9 @@ Rcpp::DataFrame profile_poisson(arma::vec y, arma::vec eta, arma::mat Z, arma::m
 }'
   header <- normalizePath(path = "benchmark/profile-engine.h")
   Rcpp::sourceCpp(code = paste(fixture$model, sprintf('#include "%s"', header), wrapper, sep = "\n"), env = environment())
-  rules <- lapply(X = seq_len(length.out = 16L), FUN = fastGHQuad::gaussHermiteData)
+  rules <- lapply(X = seq_len(length.out = 16L), FUN = quadLik::hermite_rule)
   data <- profile_poisson(y = fixture$y, eta = fixture$eta, Z = fixture$Z, Sigma = fixture$Sigma, levels = rules,
-    coarse = fastGHQuad::gaussHermiteData(n = 64L), fine = fastGHQuad::gaussHermiteData(n = 80L),
+    coarse = quadLik::hermite_rule(order = 64L), fine = quadLik::hermite_rule(order = 80L),
     orders = seq_len(length.out = 16L), repeats = 101L)
   stats <- aggregate(x = data[c("us", "points", "value_error", "value_ref_gap")],
                      by = data[c("level", "stage")], FUN = median)

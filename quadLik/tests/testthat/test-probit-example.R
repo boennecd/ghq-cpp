@@ -1,5 +1,5 @@
 test_that("both probit interfaces integrate the analytic normal probability", {
-  rule <- fastGHQuad::gaussHermiteData(n = 12L)
+  rule <- quadLik::hermite_rule(order = 12L)
   z <- c(0.35, -0.5)
   expected <- pnorm(q = -0.4 / sqrt(x = 1.2^2 + sum(z^2)))
   for (armadillo in c(FALSE, TRUE)) {

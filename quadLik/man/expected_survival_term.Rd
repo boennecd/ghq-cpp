@@ -9,10 +9,11 @@ expected_survival_term(
   ws,
   M,
   Sigma,
-  weights,
-  nodes,
+  weights = NULL,
+  nodes = NULL,
   target_size = 128L,
-  use_adaptive = TRUE
+  use_adaptive = TRUE,
+  order = NULL
 )
 }
 \arguments{
@@ -32,6 +33,9 @@ for the weight function \eqn{\exp(-x^2)}.}
 batch contains at least one full set of nodes.}
 
 \item{use_adaptive}{Use adaptive quadrature if \code{TRUE}.}
+
+\item{order}{Positive integer number of nodes. Supply this argument or both
+\code{nodes} and \code{weights}.}
 }
 \value{
 A scalar approximation to the expectation.
@@ -45,7 +49,6 @@ for a centered normal vector \eqn{u} with covariance \code{Sigma}.
 \examples{
 expected_survival_term(
   eta = 0, ws = 1, M = matrix(data = 0), Sigma = matrix(data = 1),
-  weights = rep(x = sqrt(x = pi) / 2, times = 2L),
-  nodes = c(-1, 1) / sqrt(x = 2)
+  order = 2L
 )
 }

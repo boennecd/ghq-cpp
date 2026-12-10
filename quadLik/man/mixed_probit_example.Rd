@@ -4,7 +4,15 @@
 \alias{mixed_probit_example}
 \title{Integrate a Mixed Probit Probability}
 \usage{
-mixed_probit_example(s, eta, z, nodes, weights, use_armadillo)
+mixed_probit_example(
+  s,
+  eta,
+  z,
+  nodes = NULL,
+  weights = NULL,
+  use_armadillo = TRUE,
+  order = NULL
+)
 }
 \arguments{
 \item{s}{Positive finite scale.}
@@ -17,6 +25,9 @@ mixed_probit_example(s, eta, z, nodes, weights, use_armadillo)
 
 \item{use_armadillo}{Use the checked Armadillo quadrature and callback
 interfaces if TRUE. Use the pointer interfaces if FALSE.}
+
+\item{order}{Positive integer number of nodes. Supply this argument or both
+\code{nodes} and \code{weights}.}
 }
 \value{
 A scalar probability.
