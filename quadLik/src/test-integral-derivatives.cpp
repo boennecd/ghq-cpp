@@ -1,4 +1,4 @@
-#include <quadLik/integral-derivative-check.h>
+#include <quadLik/gaussian/extended-derivative-check.h>
 #include <quadLik/gaussian/genz-keister.h>
 #include <quadLik/gaussian/transform.h>
 #include <testthat.h>
@@ -9,12 +9,12 @@ using namespace quadLik;
 // Two parameters and one random effect. Both the mode and scale depend on theta.
 struct exponential_term final : quadrature_problem {
   double a, b;
-  bool derivatives;
-  exponential_term(std::vector<double> const &theta, bool derivatives)
-    : a(theta.at(0)), b(theta.at(1)), derivatives(derivatives) {}
+  bool hessian, corrupt;
+  exponential_term(std::vector<double> const &theta, bool hessian, bool corrupt)
+    : a(theta.at(0)), b(theta.at(1)), hessian(hessian), corrupt(corrupt) {}
 
   size_t n_vars() const override { return 1; }
-  size_t n_out() const override { return derivatives ? 7 : 1; }
+  size_t n_out() const override { return hessian ? 7 : 3; }
 
   double log_integrand(double const *x, simple_mem_stack<double> &) const override {
     return a * x[0] + b * x[0] * x[0];
@@ -25,17 +25,18 @@ struct exponential_term final : quadrature_problem {
     return log_integrand(x, mem);
   }
   void log_integrand_hess(double const *, double *h, simple_mem_stack<double> &) const override {
-    h[0] = 2 * b;
+    h[0] = 2 * b + (corrupt ? .2 : 0);
   }
   void eval(double const *x, size_t n, double *out, simple_mem_stack<double> &mem) const override {
     for(size_t i = 0; i < n; ++i){
       double const v = out[i] = std::exp(log_integrand(x + i, mem));
-      if(derivatives){
-        double const x2 = x[i] * x[i];
-        out[n + i] = v * x[i];
-        out[2*n + i] = out[3*n + i] = v * x2;
+      double const x2 = x[i] * x[i];
+      out[n + i] = v * x[i];
+      out[2*n + i] = v * x2 + (corrupt ? .2 : 0);
+      if(hessian){
+        out[3*n + i] = v * x2;
         out[4*n + i] = out[5*n + i] = v * x2 * x[i];
-        out[6*n + i] = v * x2 * x2;
+        out[6*n + i] = v * x2 * x2 + (corrupt ? .2 : 0);
       }
     }
   }
@@ -44,56 +45,62 @@ struct exponential_term final : quadrature_problem {
 
 context("Integrated likelihood derivatives") {
   using namespace quadLik;
-  using layout = integral_outputs;
+  using layout = gaussian::likelihood_outputs;
+  using source = gaussian::derivative_check_reference;
 
-  test_that("the integrated parameter blocks agree with the scalar integral") {
+  test_that("the extended check covers each layout, parameter point and rule") {
     auto const grid = gaussian::genz_keister(1, 16);
-    std::vector<double> const theta{.4, -.1};
+    std::vector<std::vector<double>> const theta{{-.3, -.07}, {.4, -.1}}, points{{-.4}, {.7}};
     simple_mem_stack<double> mem;
     for(bool adaptive : {false, true}){
-      auto evaluate = [&](std::vector<double> const &x, bool derivatives){
-        exponential_term term(x, derivatives);
+      auto integrate_at = [&](quadrature_problem const &term){
         if(adaptive){
           gaussian::adaptive_problem adapted(term, mem);
           return integrate(grid, adapted, mem);
         }
         return integrate(grid, term, mem);
       };
-      auto value_at = [&](std::vector<double> const &x){ return evaluate(x, false)[0]; };
-      auto full = evaluate(theta, true);
-      double const precision = 1 - 2 * theta[1];
-      double const exact = std::exp(theta[0]*theta[0] / (2 * precision)) / std::sqrt(precision);
-      expect_true(std::abs(full[0] - exact) < 1e-10);
-      expect_true(check_integral_derivatives(theta, value_at, full, layout::value_gradient_hessian).passed());
-      expect_true(check_integral_derivatives(theta, value_at, {full[0]}, layout::value).passed());
-      expect_true(check_integral_derivatives(theta, value_at, {full[0], full[1], full[2]},
-                                             layout::value_gradient).passed());
-      std::vector<double> hessian{full[0], full[3], full[4], full[5], full[6]};
-      expect_true(check_integral_derivatives(theta, value_at, hessian, layout::value_hessian).passed());
-
-      full[0] += .2;
-      full[2] += .2;
-      full[4] -= .2;
-      auto const result = check_integral_derivatives(theta, value_at, full, layout::value_gradient_hessian);
-      expect_true(result.failures.size() == 3);
-      for(unsigned i = 0; i < 3; ++i){
-        expect_true(result.failures.at(i).order == i);
-        expect_true(result.failures.at(i).component == (i == 0 ? 0 : 1));
+      for(bool hessian : {false, true}){
+        auto outputs = hessian ? layout::value_gradient_hessian : layout::value_gradient;
+        bool corrupt = false;
+        auto make_problem = [&](std::vector<double> const &x){
+          return exponential_term(x, hessian, corrupt && x[0] > 0);
+        };
+        auto check = [&]{ return gaussian::check_extended_derivatives(
+          make_problem, integrate_at, outputs, theta, points, mem); };
+        expect_true(check().passed());
+        corrupt = true;
+        auto result = check();
+        expect_true(!result.passed());
+        expect_true(result.by_parameter.at(0).passed());
+        auto const &failed = result.by_parameter.at(1).failures;
+        auto detected = [&](source s, unsigned order, size_t point, size_t component){
+          return std::any_of(failed.begin(), failed.end(), [&](auto const &f){
+            return f.source == s && f.order == order && f.point_index == point && f.component == component;
+          });
+        };
+        expect_true(detected(source::preceding_derivative, 2, 0, 0));
+        expect_true(detected(source::parameter_integrand, 1, 1, 1));
+        expect_true(detected(source::integral, 1, 0, 1));
+        if(hessian){
+          expect_true(detected(source::parameter_integrand, 2, 1, 3));
+          expect_true(detected(source::integral, 2, 0, 3));
+        }
       }
     }
   }
 
-  test_that("malformed layouts and nonfinite integrated outputs cannot pass") {
-    auto scalar = [](std::vector<double> const &x){ return x[0] * x[0]; };
-    CATCH_REQUIRE_THROWS_AS(
-      check_integral_derivatives({1.}, scalar, {1., 2.}, layout::value_gradient_hessian),
-      std::invalid_argument);
-    CATCH_REQUIRE_THROWS_AS(
-      check_integral_derivatives({1.}, scalar, {1.}, static_cast<layout>(99)),
-      std::invalid_argument);
-    auto const result = check_integral_derivatives({1.}, scalar,
-      {1., std::numeric_limits<double>::quiet_NaN()}, layout::value_gradient);
-    expect_true(result.failures.size() == 1);
-    expect_true(result.failures.at(0).order == 1);
+  test_that("the checker rejects missing blocks and malformed parameter points") {
+    simple_mem_stack<double> mem;
+    auto make_problem = [](std::vector<double> const &x){ return exponential_term(x, false, false); };
+    auto grid = gaussian::genz_keister(1, 16);
+    auto integrate_at = [&](quadrature_problem const &term){ return integrate(grid, term, mem); };
+    auto check = [&](layout outputs, std::vector<std::vector<double>> const &points){
+      return gaussian::check_extended_derivatives(make_problem, integrate_at, outputs, points, {{0.}}, mem);
+    };
+    CATCH_REQUIRE_THROWS_AS(check(layout::value_gradient_hessian, {{.1, -.2}}), std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(check(static_cast<layout>(99), {{.1, -.2}}), std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(check(layout::value_gradient, {}), std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(check(layout::value_gradient, {{.1, -.2}, {.1}}), std::invalid_argument);
   }
 }

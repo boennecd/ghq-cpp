@@ -60,7 +60,7 @@ package build tools for your platform.
 #include <quadLik/gaussian/rcpp-rule.h>
 #include <quadLik/gaussian/genz-keister.h>
 #include <quadLik/gaussian/derivative-check.h>
-#include <quadLik/integral-derivative-check.h>
+#include <quadLik/gaussian/extended-derivative-check.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
@@ -120,25 +120,31 @@ protected:
   }
 };
 
-// [[Rcpp::export(rng = false)]]
-double poisson_integral(const arma::vec &y, const arma::vec &eta,
-                        const arma::mat &Z, const arma::mat &Sigma,
-                        const Rcpp::List &rule, bool adaptive) {
-  quadLik::simple_mem_stack<double> workspace;
-  const poisson_cluster cluster(y, eta, Z);
+std::vector<double> integrate_cluster(const quadLik::quadrature_problem &cluster,
+                                      const arma::mat &Sigma, const Rcpp::List &rule,
+                                      bool adaptive, quadLik::simple_mem_stack<double> &workspace) {
   const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
   auto integrate = [&](const quadLik::quadrature_problem &model) {
     if (rule.containsElementNamed("gk_level")) {
       const auto grid = quadLik::gaussian::genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
-      return quadLik::integrate(grid, model, workspace)[0];
+      return quadLik::integrate(grid, model, workspace);
     }
-    return quadLik::gaussian::integrate_hermite_r_rule(rule, model, workspace)[0];
+    return quadLik::gaussian::integrate_hermite_r_rule(rule, model, workspace);
   };
   if (adaptive) {
     const quadLik::gaussian::adaptive_problem adapted(problem, workspace);
     return integrate(adapted);
   }
   return integrate(problem);
+}
+
+// [[Rcpp::export(rng = false)]]
+double poisson_integral(const arma::vec &y, const arma::vec &eta,
+                        const arma::mat &Z, const arma::mat &Sigma,
+                        const Rcpp::List &rule, bool adaptive) {
+  quadLik::simple_mem_stack<double> workspace;
+  const poisson_cluster cluster(y, eta, Z);
+  return integrate_cluster(cluster, Sigma, rule, adaptive, workspace)[0];
 }
 
 // [[Rcpp::export(rng = false)]]
@@ -159,24 +165,25 @@ std::vector<double> poisson_intercept(double beta, const arma::vec &y,
                                       bool adaptive) {
   quadLik::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(y, eta + beta, Z, true);
-  const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
-  if (adaptive) {
-    const quadLik::gaussian::adaptive_problem adapted(problem, workspace);
-    return quadLik::gaussian::integrate_hermite_r_rule(rule, adapted, workspace);
-  }
-  return quadLik::gaussian::integrate_hermite_r_rule(rule, problem, workspace);
+  return integrate_cluster(cluster, Sigma, rule, adaptive, workspace);
 }
 
 // [[Rcpp::export(rng = false)]]
-bool check_intercept(double beta, const arma::vec &y, const arma::vec &eta,
-                     const arma::mat &Z, const arma::mat &Sigma,
+bool check_intercept(const std::vector<double> &intercepts, const arma::vec &y,
+                     const arma::vec &eta, const arma::mat &Z, const arma::mat &Sigma,
                      const Rcpp::List &rule, bool adaptive) {
-  auto value_at = [&](const std::vector<double> &b) {
-    return poisson_integral(y, eta + b[0], Z, Sigma, rule, adaptive);
+  quadLik::simple_mem_stack<double> workspace;
+  auto make_problem = [&](const std::vector<double> &b) {
+    return poisson_cluster(y, eta + b[0], Z, true);
   };
-  return quadLik::check_integral_derivatives(
-    {beta}, value_at, poisson_intercept(beta, y, eta, Z, Sigma, rule, adaptive),
-    quadLik::integral_outputs::value_gradient_hessian).passed();
+  auto integrate_at = [&](const quadLik::quadrature_problem &cluster) {
+    return integrate_cluster(cluster, Sigma, rule, adaptive, workspace);
+  };
+  std::vector<std::vector<double>> parameters;
+  for (double beta : intercepts) parameters.push_back({beta});
+  return quadLik::gaussian::check_extended_derivatives(
+    make_problem, integrate_at, quadLik::gaussian::likelihood_outputs::value_gradient_hessian,
+    parameters, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace).passed();
 }
 ```
 
@@ -268,15 +275,18 @@ derivative $g$, and its second derivative $H$ with respect to the
 intercept. The adaptive mode callbacks still differentiate with respect
 to the random effects.
 
-`check_intercept()` above compares these outputs with a value-only call
-and numerical derivatives of that scalar integral. It fits the adaptive
-rule again at each perturbed intercept. Use enough nodes for the
-integral and its derivatives to converge.
+`check_intercept()` runs the existing adaptive callback check at two
+random-effect points for each trial intercept. It then checks the
+intercept derivatives at those points and after integration. Both the
+gradient and Hessian references come from finite differences of the
+first output. Adaptive integration finds the mode and scale again at
+each perturbed intercept. Use enough nodes for the derivatives to
+converge.
 
 ``` r
 rule <- fastGHQuad::gaussHermiteData(n = 32L)
 checks <- vapply(X = c(fixed = FALSE, adaptive = TRUE), FUN = function(adaptive) {
-  check_intercept(beta = 0.1, y = y, eta = eta, Z = Z, Sigma = Sigma,
+  check_intercept(intercepts = c(-0.2, 0.1, 0.4), y = y, eta = eta, Z = Z, Sigma = Sigma,
                   rule = rule, adaptive = adaptive)
 }, FUN.VALUE = logical(length = 1L))
 stopifnot(all(checks))
@@ -288,8 +298,10 @@ checks
 
 Both entries should be `TRUE`. For several parameters, supply the
 gradient in parameter order and the full Hessian in column-major order.
-Select `value`, `value_gradient`, or `value_hessian` to check a partial
-output. For a positive cluster likelihood, the log-likelihood score is
+Select `value_gradient` when the model supplies only the value and
+gradient. For a failed check, inspect `result.by_parameter[i].failures`.
+Each entry identifies the check, derivative order, component, and both
+values. For a positive cluster likelihood, the log-likelihood score is
 $g/L$ and its Hessian is $H/L - (g/L)(g/L)^\top$. Sum these
 contributions across independent clusters.
 
