@@ -153,22 +153,29 @@ bool check_poisson_derivatives(const arma::vec &y, const arma::vec &eta,
 }
 
 // [[Rcpp::export(rng = false)]]
+std::vector<double> poisson_intercept(double beta, const arma::vec &y,
+                                      const arma::vec &eta, const arma::mat &Z,
+                                      const arma::mat &Sigma, const Rcpp::List &rule,
+                                      bool adaptive) {
+  quadLik::simple_mem_stack<double> workspace;
+  const poisson_cluster cluster(y, eta + beta, Z, true);
+  const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
+  if (adaptive) {
+    const quadLik::gaussian::adaptive_problem adapted(problem, workspace);
+    return quadLik::gaussian::integrate_hermite_r_rule(rule, adapted, workspace);
+  }
+  return quadLik::gaussian::integrate_hermite_r_rule(rule, problem, workspace);
+}
+
+// [[Rcpp::export(rng = false)]]
 bool check_intercept(double beta, const arma::vec &y, const arma::vec &eta,
                      const arma::mat &Z, const arma::mat &Sigma,
                      const Rcpp::List &rule, bool adaptive) {
-  quadLik::simple_mem_stack<double> workspace;
-  auto evaluate = [&](double b, bool derivatives) {
-    const poisson_cluster cluster(y, eta + b, Z, derivatives);
-    const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
-    if (adaptive) {
-      const quadLik::gaussian::adaptive_problem adapted(problem, workspace);
-      return quadLik::gaussian::integrate_hermite_r_rule(rule, adapted, workspace);
-    }
-    return quadLik::gaussian::integrate_hermite_r_rule(rule, problem, workspace);
+  auto value_at = [&](const std::vector<double> &b) {
+    return poisson_integral(y, eta + b[0], Z, Sigma, rule, adaptive);
   };
-  auto value_at = [&](const std::vector<double> &b) { return evaluate(b[0], false)[0]; };
   return quadLik::check_integral_derivatives(
-    {beta}, value_at, evaluate(beta, true),
+    {beta}, value_at, poisson_intercept(beta, y, eta, Z, Sigma, rule, adaptive),
     quadLik::integral_outputs::value_gradient_hessian).passed();
 }
 ```
@@ -285,6 +292,27 @@ Select `value`, `value_gradient`, or `value_hessian` to check a partial
 output. For a positive cluster likelihood, the log-likelihood score is
 $g/L$ and its Hessian is $H/L - (g/L)(g/L)^\top$. Sum these
 contributions across independent clusters.
+
+Fit the intercept by minimizing the negative log likelihood. Supply its
+gradient and Hessian to `stats::nlm()` and check that the fitted score
+is close to zero.
+
+``` r
+negative_log_likelihood <- function(beta) {
+  z <- poisson_intercept(beta = beta, y = y, eta = eta, Z = Z, Sigma = Sigma,
+                         rule = rule, adaptive = TRUE)
+  score <- z[2L] / z[1L]
+  objective <- -log(x = z[1L])
+  attr(x = objective, which = "gradient") <- -score
+  attr(x = objective, which = "hessian") <- matrix(data = score^2 - z[3L] / z[1L])
+  objective
+}
+fit <- stats::nlm(f = negative_log_likelihood, p = 0.1)
+stopifnot(fit$code %in% 1:2, abs(x = fit$gradient) < 1e-5)
+fit$estimate
+```
+
+    ## [1] 0.2270282
 
 ## Compare runtime and error
 
@@ -631,6 +659,7 @@ package, add the exports for the functions you included.
 export(poisson_integral)
 export(check_poisson_derivatives)
 export(check_intercept)
+export(poisson_intercept)
 export(second_moment)
 ```
 
