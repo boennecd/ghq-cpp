@@ -71,7 +71,8 @@ extended_derivative_check_result check_extended_derivatives(
       };
       auto const reported = values(problem);
       auto scalar = [&](double const *x, double *out){
-        auto perturbed = make_problem(std::vector<double>(x, x + n));
+        std::vector<double> const parameters(x, x + n);
+        auto perturbed = make_problem(parameters);
         check_size(perturbed);
         out[0] = values(perturbed)[0];
       };
