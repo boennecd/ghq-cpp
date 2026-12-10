@@ -72,6 +72,8 @@ derivative_check_result check_integral_derivatives(
     layout == integral_outputs::value_gradient_hessian;
   bool const hessian = layout == integral_outputs::value_hessian ||
     layout == integral_outputs::value_gradient_hessian;
+  if(!gradient && !hessian && layout != integral_outputs::value)
+    throw std::invalid_argument("unknown integral output layout");
   auto const offset = 1 + (gradient ? n : 0);
   if((hessian && n > (reported.max_size() - offset) / n) ||
      reported.size() != offset + (hessian ? n * n : 0))

@@ -85,8 +85,12 @@ context("Integrated likelihood derivatives") {
 
   test_that("malformed layouts and nonfinite integrated outputs cannot pass") {
     auto scalar = [](std::vector<double> const &x){ return x[0] * x[0]; };
-    CATCH_REQUIRE_THROWS_AS(check_integral_derivatives({1.}, scalar, {1., 2.}, layout::value_gradient_hessian),
-                    std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(
+      check_integral_derivatives({1.}, scalar, {1., 2.}, layout::value_gradient_hessian),
+      std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(
+      check_integral_derivatives({1.}, scalar, {1.}, static_cast<layout>(99)),
+      std::invalid_argument);
     auto const result = check_integral_derivatives({1.}, scalar,
       {1., std::numeric_limits<double>::quiet_NaN()}, layout::value_gradient);
     expect_true(result.failures.size() == 1);
