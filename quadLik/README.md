@@ -285,10 +285,12 @@ converge.
 
 ``` r
 rule <- fastGHQuad::gaussHermiteData(n = 32L)
-checks <- vapply(X = c(fixed = FALSE, adaptive = TRUE), FUN = function(adaptive) {
-  check_intercept(intercepts = c(-0.2, 0.1, 0.4), y = y, eta = eta, Z = Z, Sigma = Sigma,
-                  rule = rule, adaptive = adaptive)
-}, FUN.VALUE = logical(length = 1L))
+timing <- system.time(expr = {
+  checks <- vapply(X = c(fixed = FALSE, adaptive = TRUE), FUN = function(adaptive) {
+    check_intercept(intercepts = c(-0.2, 0.1, 0.4), y = y, eta = eta, Z = Z, Sigma = Sigma,
+                    rule = rule, adaptive = adaptive)
+  }, FUN.VALUE = logical(length = 1L))
+})
 stopifnot(all(checks))
 checks
 ```
@@ -296,14 +298,22 @@ checks
     ##    fixed adaptive
     ##     TRUE     TRUE
 
-Both entries should be `TRUE`. For several parameters, supply the
-gradient in parameter order and the full Hessian in column-major order.
-Select `value_gradient` when the model supplies only the value and
-gradient. For a failed check, inspect `result.by_parameter[i].failures`.
-Each entry identifies the check, derivative order, component, and both
-values. For a positive cluster likelihood, the log-likelihood score is
-$g/L$ and its Hessian is $H/L - (g/L)(g/L)^\top$. Sum these
-contributions across independent clusters.
+``` r
+timing[["elapsed"]]
+```
+
+    ## [1] 0.635
+
+Both entries should be `TRUE`. The last number is the elapsed time in
+seconds for both checks together on the machine that rendered the
+vignette. For several parameters, supply the gradient in parameter order
+and the full Hessian in column-major order. Select `value_gradient` when
+the model supplies only the value and gradient. For a failed check,
+inspect `result.by_parameter[i].failures`. Each entry identifies the
+check, derivative order, component, and both values. For a positive
+cluster likelihood, the log-likelihood score is $g/L$ and its Hessian is
+$H/L - (g/L)(g/L)^\top$. Sum these contributions across independent
+clusters.
 
 Fit the intercept by minimizing the negative log likelihood. Supply its
 gradient and Hessian to `stats::nlm()` and check that the fitted score
