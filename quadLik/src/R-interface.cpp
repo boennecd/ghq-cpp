@@ -1,0 +1,179 @@
+#include <quadLik/gaussian/hermite.h>
+#include <quadLik/gaussian/transform.h>
+#include <quadLik/integrand-expected-survival.h>
+#include <quadLik/integrand-mixed-mult-logit-term.h>
+#include <quadLik/integrand-probit-term.h>
+
+using namespace quadLik;
+
+static simple_mem_stack<double> R_mem;
+
+gaussian::hermite_rule_view vecs_to_ghq_data(arma::vec const &weights, arma::vec const &nodes){
+  if(nodes.size() != weights.size())
+    throw std::invalid_argument("nodes.size() != weights.size()");
+  return { nodes.memptr(), weights.memptr(), nodes.size() };
+}
+
+//' Integrate a Survival Term
+//'
+//' quadLik exports this R function only as an example of how to use the C++
+//' library. It approximates the expectation of the survival term
+//' \eqn{\exp(-\sum_i w_i \exp(\eta_i + (Mu)_i))}
+//' for a centered normal vector \eqn{u} with covariance \code{Sigma}.
+//'
+//' @param eta Numeric vector of linear predictor offsets.
+//' @param ws Numeric vector of nonnegative weights in the survival term.
+//' @param M Numeric matrix with one row per offset and one column per
+//'   component of the normal vector.
+//' @param Sigma Positive-definite covariance matrix of the normal vector.
+//' @param weights,nodes Numeric weights and nodes of a Gauss-Hermite rule
+//'   for the weight function \eqn{\exp(-x^2)}.
+//' @param target_size Target batch size for integrand evaluations. Each
+//'   batch contains at least one full set of nodes.
+//' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
+//' @return A scalar approximation to the expectation.
+//' @examples
+//' expected_survival_term(
+//'   eta = 0, ws = 1, M = matrix(data = 0), Sigma = matrix(data = 1),
+//'   weights = rep(x = sqrt(x = pi) / 2, times = 2L),
+//'   nodes = c(-1, 1) / sqrt(x = 2)
+//' )
+//' @export
+// [[Rcpp::export("expected_survival_term", rng = false)]]
+double expected_survival_term_to_R
+  (arma::vec const &eta, arma::vec const &ws,
+   arma::mat const &M, arma::mat const &Sigma, arma::vec const &weights,
+   arma::vec const &nodes, size_t const target_size = 128,
+   bool const use_adaptive = true){
+  simple_mem_stack<double>::scope scratch(R_mem);
+  expected_survival_term<false> surv_term(eta, ws, M);
+  gaussian::rescale_problem<false> prob(Sigma, surv_term);
+
+  auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
+
+  std::vector<double> res;
+  if(use_adaptive){
+    gaussian::adaptive_problem prob_adap(prob, R_mem);
+    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
+
+  } else
+    res = integrate(ghq_data_pass, prob, R_mem, target_size);
+
+  return res[0];
+}
+
+//' Integrate Mixed Multinomial Logit Terms
+//'
+//' quadLik exports these R functions only as examples of how to use the C++
+//' library. They approximate the expectation of a product of multinomial
+//' logit probabilities for a centered normal vector with covariance
+//' \code{Sigma}.
+//' The normal vector adds one component to each nonreference category in
+//' every observation. The reference category has a linear predictor of zero.
+//'
+//' @param eta Numeric matrix of linear predictor offsets, with one row per
+//'   nonreference category and one column per observation.
+//' @param which_category Integer vector of observed categories. Use zero
+//'   for the reference category and the row index of \code{eta} for each
+//'   other category.
+//' @param Sigma Positive-definite covariance matrix of the normal vector.
+//' @param weights,nodes Numeric weights and nodes of a Gauss-Hermite rule
+//'   for the weight function \eqn{\exp(-x^2)}.
+//' @param target_size Target batch size for integrand evaluations. Each
+//'   batch contains at least one full set of nodes.
+//' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
+//' @param s Positive scale of the probit term.
+//' @param eta_probit Scalar offset of the probit term.
+//' @param z Numeric vector of probit coefficients for the normal vector.
+//' @return A scalar approximation to the expectation.
+//'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
+//'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
+//'   expectation.
+//' @export
+// [[Rcpp::export("mixed_mult_logit_term", rng = false)]]
+double mixed_mult_logit_term_to_R
+  (arma::mat const &eta, arma::mat const &Sigma,
+   arma::uvec const &which_category, arma::vec const &weights,
+   arma::vec const &nodes, size_t const target_size = 128,
+   bool const use_adaptive = true){
+  simple_mem_stack<double>::scope scratch(R_mem);
+
+  mixed_mult_logit_term<false> logit_term(eta, which_category);
+  gaussian::rescale_problem<false> prob(Sigma, logit_term);
+
+  auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
+
+  std::vector<double> res;
+  if(use_adaptive){
+    gaussian::adaptive_problem prob_adap(prob, R_mem);
+    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
+
+  } else
+    res = integrate(ghq_data_pass, prob, R_mem, target_size);
+
+  return res[0];
+}
+
+
+//' @rdname mixed_mult_logit_term
+//' @export
+// [[Rcpp::export(rng = false)]]
+Rcpp::NumericVector mixed_mult_logit_term_grad
+  (arma::mat const &eta, arma::mat const &Sigma,
+   arma::uvec const &which_category, arma::vec const &weights,
+   arma::vec const &nodes, size_t const target_size = 128,
+   bool const use_adaptive = true){
+  simple_mem_stack<double>::scope scratch(R_mem);
+
+  mixed_mult_logit_term<true> logit_term(eta, which_category);
+  gaussian::rescale_problem<false> prob(Sigma, logit_term);
+
+  auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
+
+  std::vector<double> res;
+  if(use_adaptive){
+    gaussian::adaptive_problem prob_adap(prob, R_mem);
+    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
+
+  } else
+    res = integrate(ghq_data_pass, prob, R_mem, target_size);
+
+  Rcpp::NumericVector out(res.size() - 1);
+  std::copy(res.begin() + 1, res.end(), &out[0]);
+  out.attr("Value") = res[0];
+
+  return out;
+}
+
+//' @details \code{mixed_mult_logit_n_probit_term()} multiplies the
+//'   integrand by the standard normal distribution function at
+//'   \eqn{(\eta_{\mathrm{probit}} + z^T u)/s}, where \eqn{u} is the
+//'   normal vector.
+//' @rdname mixed_mult_logit_term
+//' @export
+// [[Rcpp::export(rng = false)]]
+double mixed_mult_logit_n_probit_term
+  (arma::mat const &eta,
+   arma::uvec const &which_category, double const s, double const eta_probit,
+   arma::mat const &Sigma, arma::vec const &z, arma::vec const &weights,
+   arma::vec const &nodes, size_t const target_size = 128,
+   bool const use_adaptive = true){
+  simple_mem_stack<double>::scope scratch(R_mem);
+
+  mixed_mult_logit_term<false> logit(eta, which_category);
+  mixed_probit_term<false> probit(s, eta_probit, z);
+  combined_problem prob_comb({&logit, &probit});
+  gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
+
+  auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
+
+  std::vector<double> res;
+  if(use_adaptive){
+    gaussian::adaptive_problem prob_adap(prob_scaled, R_mem);
+    res = integrate(ghq_data_pass, prob_adap, R_mem, target_size);
+
+  } else
+    res = integrate(ghq_data_pass, prob_scaled, R_mem, target_size);
+
+  return res[0];
+}

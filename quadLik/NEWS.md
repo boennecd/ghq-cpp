@@ -1,0 +1,40 @@
+# quadLik 0.1.0
+
+- The package is now `quadLik`. Change `ghqCpp` to `quadLik` in R calls,
+  `LinkingTo`, `Rcpp::depends`, C++ includes, and C++ namespace qualifiers.
+  Recompile downstream packages after updating their sources.
+- Include `<quadLik/quadrature.h>` or `<quadLik/quadrature-armadillo.h>`
+  in place of `ghq.h` or `ghq-armadillo.h`. Use `quadrature_problem` for
+  `ghq_problem`, `integrate()` for `ghq()`, and `quadLik::gaussian::hermite_rule_view` for
+  `ghq_data`. Use `quadLik::gaussian::check_adaptive_derivatives()` for `check_adaptive_ghq()`.
+
+- Include Gaussian rule and transformation headers from `<quadLik/gaussian/>`.
+  For raw Hermite nodes and weights, use `gaussian::integrate_hermite()`
+  with Armadillo vectors or `gaussian::integrate_hermite_r_rule()` with an R list.
+- Use `quadLik::gaussian::genz_keister(dimension, level)` for a reusable nested normal-weight
+  quadrature rule. Choose levels 1 through 16 for fixed or adaptive integration.
+- Preparing a Genz–Keister grid now writes sign variants in batches and computes
+  only the final weight needed at each leaf.
+- Use `quadLik::gaussian::cached_genz_keister()` to share prepared grids across workers. Call
+  `quadLik::gaussian::clear_genz_keister_cache()` to release the cache’s ownership.
+- Mixed multinomial logit gradient evaluation now processes adjacent points
+  together and reuses the output buffer.
+
+- Benchmark mixed-logit gradients at a fixed accuracy and compare the pointer
+  and Armadillo interfaces on the same mixed-probit integral in the vignette.
+- Add checked Armadillo functions for existing quadrature problems. Derive from
+  `arma_problem` to define callbacks that take read-only Armadillo views and
+  return their results.
+- Provide C++ headers for fixed and adaptive Gauss-Hermite quadrature.
+  Other R packages can use the headers through `LinkingTo`.
+- Add a C++ utility for numerical Jacobians. Use it to compare adaptive
+  Gauss-Hermite quadrature derivatives with finite differences at selected
+  points.
+- Run the C++ tests during `R CMD check`. The tests include comparisons
+  with direct Monte Carlo estimates.
+- Tensor and sparse integration now release scratch on scope exit and restore
+  the caller’s allocation position, including when a callback throws.
+- Keep each scratch memory guard in a named variable. The guard cannot
+  be copied. The compiler can warn if you discard it.
+- Remove the bivariate normal examples and the bundled Fortran routine.
+  Keep the standalone normal quantile implementation.
