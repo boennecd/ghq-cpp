@@ -60,6 +60,7 @@ package build tools for your platform.
 #include <quadLik/gaussian/rcpp-rule.h>
 #include <quadLik/gaussian/genz-keister.h>
 #include <quadLik/gaussian/derivative-check.h>
+#include <quadLik/integral-derivative-check.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
@@ -68,24 +69,31 @@ class poisson_cluster final : public quadLik::arma_problem {
   const arma::vec y, eta;
   const arma::mat Z;
   const double log_factorial;
+  const bool intercept_derivatives;
 
 public:
-  poisson_cluster(const arma::vec &y, const arma::vec &eta, const arma::mat &Z)
-    : y(y), eta(eta), Z(Z), log_factorial(arma::accu(arma::lgamma(y + 1))) {
+  poisson_cluster(const arma::vec &y, const arma::vec &eta, const arma::mat &Z,
+                  bool intercept_derivatives = false)
+    : y(y), eta(eta), Z(Z), log_factorial(arma::accu(arma::lgamma(y + 1))),
+      intercept_derivatives(intercept_derivatives) {
     if (y.is_empty() || eta.n_elem != y.n_elem || Z.n_rows != y.n_elem)
       throw std::invalid_argument("Supply one offset and design row per count");
   }
 
   std::size_t n_vars() const override { return Z.n_cols; }
-  std::size_t n_out() const override { return 1; }
+  std::size_t n_out() const override { return intercept_derivatives ? 3 : 1; }
 
 protected:
   arma::mat eval(const arma::mat &points,
                  quadLik::simple_mem_stack<double> &) const override {
     arma::mat predictor = points * Z.t();
     predictor.each_row() += eta.t();
-    return arma::exp(predictor * y - arma::sum(arma::exp(predictor), 1)
-                     - log_factorial);
+    const arma::vec total_mean = arma::sum(arma::exp(predictor), 1);
+    const arma::vec value = arma::exp(predictor * y - total_mean - log_factorial);
+    if (!intercept_derivatives) return value;
+    const arma::vec score = arma::accu(y) - total_mean;
+    return arma::join_rows(value, value % score,
+                           value % (arma::square(score) - total_mean));
   }
 
   double log_integrand(const arma::vec &u,
@@ -142,6 +150,26 @@ bool check_poisson_derivatives(const arma::vec &y, const arma::vec &eta,
   const auto result =
     quadLik::gaussian::check_adaptive_derivatives(problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
   return result.passed();
+}
+
+// [[Rcpp::export(rng = false)]]
+bool check_intercept(double beta, const arma::vec &y, const arma::vec &eta,
+                     const arma::mat &Z, const arma::mat &Sigma,
+                     const Rcpp::List &rule, bool adaptive) {
+  quadLik::simple_mem_stack<double> workspace;
+  auto evaluate = [&](double b, bool derivatives) {
+    const poisson_cluster cluster(y, eta + b, Z, derivatives);
+    const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
+    if (adaptive) {
+      const quadLik::gaussian::adaptive_problem adapted(problem, workspace);
+      return quadLik::gaussian::integrate_hermite_r_rule(rule, adapted, workspace);
+    }
+    return quadLik::gaussian::integrate_hermite_r_rule(rule, problem, workspace);
+  };
+  auto value_at = [&](const std::vector<double> &b) { return evaluate(b[0], false)[0]; };
+  return quadLik::check_integral_derivatives(
+    {beta}, value_at, evaluate(beta, true),
+    quadLik::integral_outputs::value_gradient_hessian).passed();
 }
 ```
 
@@ -222,6 +250,41 @@ check_poisson_derivatives(y = y, eta = eta, Z = Z, Sigma = Sigma)
 The call returns `TRUE` in R. If it returns `FALSE`, inspect
 `result.failures` in the C++ function. Each failure records the point
 and component indices, derivative order, and both values.
+
+## Check the likelihood derivatives before fitting
+
+Add a common intercept $\beta$ to the offsets. At each node, let $f$ be
+the conditional likelihood, $m$ the sum of the Poisson means, and
+$s = \sum_i y_i - m$. The three columns of `eval()` contain $f$, $fs$,
+and $f(s^2-m)$. Integrating them gives the cluster likelihood $L$, its
+derivative $g$, and its second derivative $H$ with respect to the
+intercept. The adaptive mode callbacks still differentiate with respect
+to the random effects.
+
+`check_intercept()` above compares these outputs with a value-only call
+and numerical derivatives of that scalar integral. It fits the adaptive
+rule again at each perturbed intercept. Use enough nodes for the
+integral and its derivatives to converge.
+
+``` r
+rule <- fastGHQuad::gaussHermiteData(n = 32L)
+checks <- vapply(X = c(fixed = FALSE, adaptive = TRUE), FUN = function(adaptive) {
+  check_intercept(beta = 0.1, y = y, eta = eta, Z = Z, Sigma = Sigma,
+                  rule = rule, adaptive = adaptive)
+}, FUN.VALUE = logical(length = 1L))
+stopifnot(all(checks))
+checks
+```
+
+    ##    fixed adaptive
+    ##     TRUE     TRUE
+
+Both entries should be `TRUE`. For several parameters, supply the
+gradient in parameter order and the full Hessian in column-major order.
+Select `value`, `value_gradient`, or `value_hessian` to check a partial
+output. For a positive cluster likelihood, the log-likelihood score is
+$g/L$ and its Hessian is $H/L - (g/L)(g/L)^\top$. Sum these
+contributions across independent clusters.
 
 ## Compare runtime and error
 
@@ -567,6 +630,7 @@ package, add the exports for the functions you included.
 ``` r
 export(poisson_integral)
 export(check_poisson_derivatives)
+export(check_intercept)
 export(second_moment)
 ```
 
