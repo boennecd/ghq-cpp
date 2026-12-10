@@ -24,8 +24,14 @@ inline hermite_rule_view hermite_rule(int order) {
   }
 
   static thread_local hermite_rule_view recent[8]{};
-  auto &last = recent[n % 8];
-  if (last.n_nodes == n) return last;
+  static thread_local unsigned last = 0, next = 0;
+  if (recent[last].n_nodes == n) return recent[last];
+  for (unsigned i = 0; i < 8; ++i) {
+    if (recent[i].n_nodes == n) {
+      last = i;
+      return recent[i];
+    }
+  }
   struct entry {
     std::once_flag ready;
     detail::hermite_data data;
@@ -39,8 +45,10 @@ inline hermite_rule_view hermite_rule(int order) {
   }
   // Map entries have stable addresses. Different orders can build concurrently.
   std::call_once(slot->ready, [&] { slot->data = detail::golub_welsch(order); });
-  last = {slot->data.nodes.data(), slot->data.weights.data(), n};
-  return last;
+  last = next;
+  next = (next + 1) % 8;
+  recent[last] = {slot->data.nodes.data(), slot->data.weights.data(), n};
+  return recent[last];
 }
 } // namespace quadLik::gaussian
 #endif
