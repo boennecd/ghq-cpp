@@ -65,17 +65,22 @@ package build tools for your platform.
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
 
+struct evaluation_counts {
+  std::size_t integrals = 0, eval_points = 0, log_callbacks = 0;
+};
+
 class poisson_cluster final : public quadLik::arma_problem {
   const arma::vec y, eta;
   const arma::mat Z;
   const double log_factorial;
   const bool intercept_derivatives;
+  evaluation_counts *counts;
 
 public:
   poisson_cluster(const arma::vec &y, const arma::vec &eta, const arma::mat &Z,
-                  bool intercept_derivatives = false)
+                  bool intercept_derivatives = false, evaluation_counts *counts = nullptr)
     : y(y), eta(eta), Z(Z), log_factorial(arma::accu(arma::lgamma(y + 1))),
-      intercept_derivatives(intercept_derivatives) {
+      intercept_derivatives(intercept_derivatives), counts(counts) {
     if (y.is_empty() || eta.n_elem != y.n_elem || Z.n_rows != y.n_elem)
       throw std::invalid_argument("Supply one offset and design row per count");
   }
@@ -86,6 +91,7 @@ public:
 protected:
   arma::mat eval(const arma::mat &points,
                  quadLik::simple_mem_stack<double> &) const override {
+    if (counts) counts->eval_points += points.n_rows;
     arma::mat predictor = points * Z.t();
     predictor.each_row() += eta.t();
     const arma::vec total_mean = arma::sum(arma::exp(predictor), 1);
@@ -98,6 +104,7 @@ protected:
 
   double log_integrand(const arma::vec &u,
                        quadLik::simple_mem_stack<double> &) const override {
+    if (counts) ++counts->log_callbacks;
     const arma::vec predictor = eta + Z * u;
     return arma::dot(y, predictor) - arma::accu(arma::exp(predictor))
       - log_factorial;
@@ -105,6 +112,7 @@ protected:
 
   quadLik::log_integrand_gradient log_integrand_grad(
       const arma::vec &u, quadLik::simple_mem_stack<double> &) const override {
+    if (counts) ++counts->log_callbacks;
     const arma::vec predictor = eta + Z * u;
     const arma::vec mean = arma::exp(predictor);
     return {arma::dot(y, predictor) - arma::accu(mean) - log_factorial,
@@ -113,6 +121,7 @@ protected:
 
   arma::mat log_integrand_hess(
       const arma::vec &u, quadLik::simple_mem_stack<double> &) const override {
+    if (counts) ++counts->log_callbacks;
     const arma::vec mean = arma::exp(eta + Z * u);
     arma::mat weighted_Z = Z;
     weighted_Z.each_col() %= mean;
@@ -169,21 +178,29 @@ std::vector<double> poisson_intercept(double beta, const arma::vec &y,
 }
 
 // [[Rcpp::export(rng = false)]]
-bool check_intercept(const std::vector<double> &intercepts, const arma::vec &y,
+Rcpp::DataFrame check_intercept(const std::vector<double> &intercepts, const arma::vec &y,
                      const arma::vec &eta, const arma::mat &Z, const arma::mat &Sigma,
                      const Rcpp::List &rule, bool adaptive) {
   quadLik::simple_mem_stack<double> workspace;
+  evaluation_counts counts;
   auto make_problem = [&](const std::vector<double> &b) {
-    return poisson_cluster(y, eta + b[0], Z, true);
+    return poisson_cluster(y, eta + b[0], Z, true, &counts);
   };
   auto integrate_at = [&](const quadLik::quadrature_problem &cluster) {
+    ++counts.integrals;
     return integrate_cluster(cluster, Sigma, rule, adaptive, workspace);
   };
   std::vector<std::vector<double>> parameters;
   for (double beta : intercepts) parameters.push_back({beta});
-  return quadLik::gaussian::check_extended_derivatives(
+  const auto result = quadLik::gaussian::check_extended_derivatives(
     make_problem, integrate_at, quadLik::gaussian::likelihood_outputs::value_gradient_hessian,
-    parameters, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace).passed();
+    parameters, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
+  return Rcpp::DataFrame::create(
+    Rcpp::Named("rule") = (adaptive ? "adaptive" : "fixed"),
+    Rcpp::Named("passed") = result.passed(),
+    Rcpp::Named("integrals") = counts.integrals,
+    Rcpp::Named("eval_points") = counts.eval_points,
+    Rcpp::Named("log_callbacks") = counts.log_callbacks);
 }
 ```
 
@@ -286,32 +303,40 @@ converge.
 ``` r
 rule <- fastGHQuad::gaussHermiteData(n = 32L)
 timing <- system.time(expr = {
-  checks <- vapply(X = c(fixed = FALSE, adaptive = TRUE), FUN = function(adaptive) {
+  rows <- lapply(X = c(FALSE, TRUE), FUN = function(adaptive) {
     check_intercept(intercepts = c(-0.2, 0.1, 0.4), y = y, eta = eta, Z = Z, Sigma = Sigma,
                     rule = rule, adaptive = adaptive)
-  }, FUN.VALUE = logical(length = 1L))
+  })
 })
-stopifnot(all(checks))
+checks <- do.call(what = rbind, args = rows)
+stopifnot(all(checks$passed))
 checks
 ```
 
-    ##    fixed adaptive
-    ##     TRUE     TRUE
+    ##       rule passed integrals eval_points log_callbacks
+    ## 1    fixed   TRUE       171     5603802           270
+    ## 2 adaptive   TRUE       171     5603802          3120
 
 ``` r
 timing[["elapsed"]]
 ```
 
-    ## [1] 0.635
+    ## [1] 0.647
 
-Both entries should be `TRUE`. The last number is the elapsed time in
-seconds for both checks together on the machine that rendered the
-vignette. For several parameters, supply the gradient in parameter order
-and the full Hessian in column-major order. Select `value_gradient` when
-the model supplies only the value and gradient. For a failed check,
-inspect `result.by_parameter[i].failures`. Each entry identifies the
-check, derivative order, component, and both values. For a positive
-cluster likelihood, the log-likelihood score is $g/L$ and its Hessian is
+Each row covers all three intercepts. `integrals` counts complete
+quadrature calls. `eval_points` counts every point passed to `eval()`,
+including direct checks and quadrature nodes. A batch of 128 points
+contributes 128. `log_callbacks` counts calls to the log integrand, its
+gradient, or its Hessian during callback checks and adaptive mode
+fitting. The last number is elapsed time in seconds for both checks
+together.
+
+For several parameters, supply the gradient in parameter order and the
+full Hessian in column-major order. Select `value_gradient` when the
+model supplies only the value and gradient. For a failed check, inspect
+`result.by_parameter[i].failures`. Each entry identifies the check,
+derivative order, component, and both values. For a positive cluster
+likelihood, the log-likelihood score is $g/L$ and its Hessian is
 $H/L - (g/L)(g/L)^\top$. Sum these contributions across independent
 clusters.
 
