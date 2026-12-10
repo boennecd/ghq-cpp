@@ -1,5 +1,9 @@
 # quadLik 0.1.0
 
+- Check integrated likelihood values, gradients, and Hessians against a scalar
+  integral with `quadLik::check_integral_derivatives()`. The vignette shows
+  how to check a Poisson intercept with fixed and adaptive rules.
+
 - The package is now `quadLik`. Change `ghqCpp` to `quadLik` in R calls,
   `LinkingTo`, `Rcpp::depends`, C++ includes, and C++ namespace qualifiers.
   Recompile downstream packages after updating their sources.

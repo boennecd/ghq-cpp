@@ -2,7 +2,7 @@
 #define QUADLIK_DERIVATIVE_CHECK_H
 
 #include "transform.h"
-#include "../numerical-differentiation.h"
+#include "../integral-derivative-check.h"
 #include <functional>
 #include <numeric>
 #include <utility>
@@ -11,26 +11,9 @@ namespace quadLik::gaussian {
 
 using derivative_evaluator = std::function<void(double const *, double *)>;
 
-enum class derivative_check_reference {
-  quadrature_integrand,
-  mode_objective,
-  preceding_derivative
-};
-
-struct derivative_check_failure {
-  derivative_check_reference source;
-  unsigned order;
-  std::size_t point_index;
-  std::size_t component;
-  double reported;
-  double reference;
-};
-
-struct derivative_check_result {
-  std::vector<derivative_check_failure> failures;
-
-  bool passed() const { return failures.empty(); }
-};
+using quadLik::derivative_check_reference;
+using quadLik::derivative_check_failure;
+using quadLik::derivative_check_result;
 
 /**
  * Check eval and the adaptive mode objective at the given points. Use
@@ -101,22 +84,10 @@ inline derivative_check_result check_adaptive_derivatives(
        !std::all_of(point.begin(), point.end(), [](double x){ return std::isfinite(x); }))
       throw std::invalid_argument("each point must contain n_vars() finite coordinates");
 
-    auto compare = [&](derivative_check_reference source,
-                       unsigned order, std::size_t component,
-                       double reported, double reference){
-      if(std::isfinite(reported) && std::isfinite(reference)){
-        double const scale = std::max(std::abs(reported), std::abs(reference));
-        double const error = std::abs(reported - reference);
-        if(std::isfinite(error)){
-          if(error <= abs_tol + rel_tol * scale)
-            return;
-        } else if(std::abs(reported / scale - reference / scale) <=
-                  abs_tol / scale + rel_tol)
-          return;
-      }
-      result.failures.push_back({source, order, p, component, reported, reference});
+    auto compare = [&](derivative_check_reference source, unsigned order,
+                       std::size_t component, double reported, double reference){
+      result.compare(source, order, p, component, reported, reference, abs_tol, rel_tol);
     };
-
     double objective;
     evaluate[0](point.data(), &objective);
     double quadrature_objective;
