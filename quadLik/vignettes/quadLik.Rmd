@@ -180,7 +180,7 @@ std::vector<double> integrate_cluster(const quadLik::integrand &cluster,
   auto integrate = [&](const quadLik::integrand &model) {
     using namespace quadLik::gaussian;
     if (nested)
-      return quadLik::integrate(genz_keister{static_cast<std::size_t>(k)}, model, workspace);
+      return quadLik::integrate(genz_keister_cached{static_cast<std::size_t>(k)}, model, workspace);
     return quadLik::integrate(hermite{k}, model, workspace);
   };
   if (adaptive) {
@@ -261,7 +261,8 @@ derivatives to find the mode and scale the rule around it.
 
 Choose the grid and adaptation separately. By default, `k` is the number
 of Gauss–Hermite nodes per dimension. With `nested = TRUE`, `k` is the
-Genz–Keister level.
+Genz–Keister level. The first call builds the grid. Later calls with the
+same dimension, level, and batch size can reuse it.
 
 Genz–Keister rules extend earlier Hermite rules and share their nodes.
 The package supplies the tables and evaluates each distinct point once.
@@ -417,8 +418,9 @@ its discrepancy on refinement.
 
 `microbenchmark` reports elapsed time per call. Each point shows the median
 of ten calls. Timing includes the R call, covariance setup, grid traversal,
-and mode finding for adaptive quadrature. The Genz–Keister timing includes
-preparation on every call. For repeated calls, keep the grid as shown below.
+and mode finding for adaptive quadrature. For each Genz–Keister level, the call that
+computes the error warms the cache before timing. The timed calls include
+the cache lookup and reuse the grid.
 Use the horizontal axis to compare accuracy at a
 given runtime. Points at the reference discrepancy are unresolved.
 
@@ -580,16 +582,14 @@ argument for the target batch size.
 
 using namespace quadLik::gaussian;
 auto tensor = quadLik::integrate(hermite{15}, problem, workspace);
-auto sparse = quadLik::integrate(genz_keister{5}, problem, workspace);
-auto shared = quadLik::integrate(genz_keister_cached{5}, problem, workspace);
+auto sparse = quadLik::integrate(genz_keister_cached{5}, problem, workspace);
 
 // Write into a buffer with space for problem.n_out() doubles.
 quadLik::integrate(out, genz_keister_cached{5}, problem, workspace, 64);
 ```
 
 - `hermite{15}` uses 15 nodes per dimension.
-- `genz_keister{5}` builds a temporary level-5 grid for each call.
-- `genz_keister_cached{5}` requests the same grid from the shared cache.
+- `genz_keister_cached{5}` requests a level-5 grid from the shared cache.
 
 For an Armadillo result, call
 `quadLik::gaussian::integrate_hermite(15, problem, workspace)`.
