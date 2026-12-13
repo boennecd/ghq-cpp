@@ -15,7 +15,7 @@ inline constexpr size_t default_batch_size = 128;
 /// Supply g(x) at the points requested by the rule. The rule defines the
 /// domain and integration measure. Fixed rules only require eval() and the
 /// dimensions. Adaptation can also use derivatives of log g(x).
-struct quadrature_problem {
+struct integrand {
   /// the number of variables
   virtual size_t n_vars() const = 0;
   /// the number of output
@@ -62,7 +62,7 @@ struct quadrature_problem {
   virtual void post_process
     (double *res, simple_mem_stack<double> &mem) const { }
 
-  virtual ~quadrature_problem() = default;
+  virtual ~integrand() = default;
 };
 
 /// A rule defines integrate_rule(out, rule, problem, workspace, ...) in its
@@ -71,19 +71,21 @@ struct quadrature_problem {
 /// restores the caller's workspace on return or exception. A rule that keeps
 /// live scratch across a callback must give that callback its own scope.
 template<class Rule, class... Options>
-inline void integrate(double *out, Rule const &rule, quadrature_problem const &problem,
+inline void integrate(double *out, Rule const &rule, integrand const &problem,
                       simple_mem_stack<double> &workspace, Options&&... options) {
   simple_mem_stack<double>::scope rule_memory(workspace);
   integrate_rule(out, rule, problem, workspace, std::forward<Options>(options)...);
 }
 
 template<class Rule, class... Options>
-inline std::vector<double> integrate(Rule const &rule, quadrature_problem const &problem,
+inline std::vector<double> integrate(Rule const &rule, integrand const &problem,
                                      simple_mem_stack<double> &workspace, Options&&... options) {
   std::vector<double> result(problem.n_out());
   quadLik::integrate(result.data(), rule, problem, workspace, std::forward<Options>(options)...);
   return result;
 }
+
+namespace integrands {
 
 /**
  * The class takes multiple problems g_1(x), g_2(x), ..., g_l(x) and requires
@@ -105,8 +107,8 @@ inline std::vector<double> integrate(Rule const &rule, quadrature_problem const 
  *
  *   int g_j'(x) / g_(j1)(x)prod_(i = 1)^l g_(i1)(x) dmu(x)
  */
-class combined_problem final : public quadrature_problem  {
-  std::vector<quadrature_problem const *> problems;
+class likelihood_product final : public integrand  {
+  std::vector<integrand const *> problems;
 
   // to avoid the virtual dispatch
   std::vector<size_t> const n_outs
@@ -127,7 +129,7 @@ class combined_problem final : public quadrature_problem  {
   size_t const v_n_out{n_out_inner - problems.size() + 1};
 
 public:
-  combined_problem(std::vector<quadrature_problem const *> const &problems);
+  likelihood_product(std::vector<integrand const *> const &problems);
 
   size_t n_vars() const { return v_n_vars; }
   size_t n_out() const { return v_n_out; }
@@ -150,6 +152,7 @@ public:
   void post_process(double *res, simple_mem_stack<double> &mem) const;
 };
 
+} // namespace integrands
 } // namespace quadLik
 
 #include "detail/quadrature-impl.h"

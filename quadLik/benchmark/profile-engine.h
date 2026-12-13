@@ -24,7 +24,7 @@ gaussian::hermite_rule_view view(Rcpp::List rule) {
   return {REAL(x), REAL(w), static_cast<size_t>(XLENGTH(x))};
 }
 
-Rcpp::DataFrame profile(quadrature_problem const &model, std::vector<gaussian::hermite_rule_view> const &levels,
+Rcpp::DataFrame profile(integrand const &model, std::vector<gaussian::hermite_rule_view> const &levels,
                         gaussian::hermite_rule_view coarse, gaussian::hermite_rule_view fine, Rcpp::IntegerVector orders, int repeats) {
   simple_mem_stack<double> mem;
   gaussian::adaptive_problem adapted(model, mem);

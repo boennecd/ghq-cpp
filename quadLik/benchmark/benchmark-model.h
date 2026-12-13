@@ -13,8 +13,8 @@ auto with_model(std::string const &name, arma::mat const &eta, arma::mat const &
   quadLik::mixed_probit_term<true> probit(1.2, -0.2, z);
   quadLik::mixed_mult_logit_term<true> logit(eta, categories);
   quadLik::expected_survival_term<true> survival(offsets, weights, design);
-  quadLik::combined_problem combined({&logit, &probit});
-  quadLik::quadrature_problem const *term = &combined;
+  quadLik::integrands::likelihood_product combined({&logit, &probit});
+  quadLik::integrand const *term = &combined;
   if(name == "probit") term = &probit;
   else if(name == "logit") term = &logit;
   else if(name == "survival") term = &survival;

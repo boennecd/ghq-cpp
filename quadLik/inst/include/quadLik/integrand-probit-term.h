@@ -16,7 +16,7 @@ namespace quadLik {
  * the scalar s and the vector z.
  */
 template<bool comp_grad = false>
-class mixed_probit_term final : public quadrature_problem {
+class mixed_probit_term final : public integrand {
   double const s, eta;
   arma::vec const &z;
 

@@ -7,7 +7,7 @@
 using namespace quadLik;
 
 namespace {
-class gaussian_problem final : public arma_problem {
+class gaussian_problem final : public arma_integrand {
 public:
   mutable bool borrowed_points = false;
   mutable size_t last_batch_size = 0;
@@ -70,7 +70,7 @@ protected:
 
 context("Armadillo quadrature interface") {
   test_that("rescaling isolates a legacy callback that rewinds and throws") {
-    struct legacy_problem : quadrature_problem {
+    struct legacy_problem : integrand {
       bool fail = false;
       size_t n_vars() const override { return 1; }
       size_t n_out() const override { return 1; }
@@ -114,7 +114,7 @@ context("Armadillo quadrature interface") {
     expect_true(std::abs(values(0) - std::exp(-5.)) < 1e-14);
     expect_true(std::abs(values(1) - std::exp(-25.)) < 1e-20);
     expect_true(values(2) == 1);
-    quadrature_problem const &base = problem;
+    integrand const &base = problem;
     expect_true(arma::approx_equal(quadLik::eval(base, points, mem), values,
                                    "absdiff", 0));
     expect_true(problem.borrowed_points);
@@ -201,7 +201,7 @@ context("Armadillo quadrature interface") {
     problem.wrong_shape = true;
     CATCH_REQUIRE_THROWS_AS(quadLik::eval(problem, arma::mat(3, 2), mem),
                             std::invalid_argument);
-    quadrature_problem const &base = problem;
+    integrand const &base = problem;
     CATCH_REQUIRE_THROWS_AS(quadLik::eval(base, arma::mat(3, 2), mem),
                             std::invalid_argument);
     CATCH_REQUIRE_THROWS_AS(quadLik::log_integrand_grad(problem, arma::vec(2), mem),

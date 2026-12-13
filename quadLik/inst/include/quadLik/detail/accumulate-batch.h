@@ -8,7 +8,7 @@ namespace quadLik::detail {
 
 inline void accumulate_batch(double *res, size_t n_res, double *outs,
                              size_t n_points, double const *points, double const *weights,
-                             quadrature_problem const &problem, simple_mem_stack<double> &mem) {
+                             integrand const &problem, simple_mem_stack<double> &mem) {
   {
     simple_mem_stack<double>::scope callback_memory(mem);
     problem.eval(points, n_points, outs, mem);

@@ -5,7 +5,7 @@
 namespace quadLik::gaussian {
 
 inline adaptive_problem::mode_problem::mode_problem
-  (quadrature_problem const &problem, simple_mem_stack<double> &mem):
+  (integrand const &problem, simple_mem_stack<double> &mem):
   problem{problem}, mem{mem} { }
 
 inline double adaptive_problem::mode_problem::func(double const *val){
@@ -44,7 +44,7 @@ inline void adaptive_problem::mode_problem::hess(double const *val, double *out)
 }
 
 inline adaptive_problem::adaptive_problem
-  (quadrature_problem const &problem, simple_mem_stack<double> &mem,
+  (integrand const &problem, simple_mem_stack<double> &mem,
    double const rel_eps, PSQN::psqn_uint const max_it, double const c1,
    double const c2, double const gr_tol):
   problem{problem} {
@@ -143,7 +143,7 @@ inline void adaptive_problem::post_process
 
 template<bool comp_grad>
 rescale_problem<comp_grad>::rescale_problem
-  (arma::mat const &Sigma, quadrature_problem const &inner_problem):
+  (arma::mat const &Sigma, integrand const &inner_problem):
   Sigma_chol{arma::chol(Sigma)}, inner_problem{inner_problem} {
     if(n_out_inner < 1)
       throw std::invalid_argument("n_out_inner < 1");
@@ -291,7 +291,7 @@ void rescale_problem<comp_grad>::post_process
 
 template<bool comp_grad>
 rescale_shift_problem<comp_grad>::rescale_shift_problem
-  (arma::mat const &Sigma, arma::vec const &m, quadrature_problem const &inner_problem):
+  (arma::mat const &Sigma, arma::vec const &m, integrand const &inner_problem):
   m{m}, Sigma_chol{arma::chol(Sigma)}, inner_problem{inner_problem} {
     if(n_out_inner < 1)
       throw std::invalid_argument("n_out_inner < 1");

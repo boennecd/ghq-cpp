@@ -49,7 +49,7 @@ inline void check_tensor_dimensions(size_t n_nodes, size_t n_vars, size_t n_out,
 /// Supply raw Hermite nodes and weights for exp(-x*x).
 /// The problem can have up to 512 variables.
 inline arma::vec integrate_hermite(arma::vec const &nodes, arma::vec const &weights,
-                     quadrature_problem const &problem, simple_mem_stack<double> &mem,
+                     integrand const &problem, simple_mem_stack<double> &mem,
                      size_t const target_size = default_batch_size) {
   if(nodes.is_empty() || nodes.n_elem != weights.n_elem)
     throw std::invalid_argument("Supply a nonempty rule with one weight per node");

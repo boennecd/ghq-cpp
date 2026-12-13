@@ -16,7 +16,7 @@ namespace quadLik {
  * The derivatives are computed w.r.t. the vector eta and the matrix M
  */
 template<bool comp_grad = false>
-class expected_survival_term final : public quadrature_problem {
+class expected_survival_term final : public integrand {
   arma::vec const &eta, &weights;
   arma::mat const &M;
 

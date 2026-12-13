@@ -4,10 +4,13 @@
   `LinkingTo`, `Rcpp::depends`, C++ includes, and C++ namespace qualifiers.
   Recompile downstream packages after updating their sources.
 - Include `<quadLik/quadrature.h>` or `<quadLik/quadrature-armadillo.h>`
-  in place of `ghq.h` or `ghq-armadillo.h`. Use `quadrature_problem` for
+  in place of `ghq.h` or `ghq-armadillo.h`. Use `integrand` for
   `ghq_problem`, `integrate()` for `ghq()`, and `quadLik::gaussian::hermite_rule_view` for
   `ghq_data`. Use `quadLik::gaussian::check_adaptive_derivatives()` for `check_adaptive_ghq()`.
 
+- Replace `arma_problem` with `arma_integrand` and `combined_problem` with
+  `quadLik::integrands::likelihood_product`. Fixed rules require only
+  `n_vars()`, `n_out()`, and `eval()`. Log derivatives remain optional.
 - Include Gaussian rule and transformation headers from `<quadLik/gaussian/>`.
   For raw Hermite nodes and weights, use `gaussian::integrate_hermite()`
   with Armadillo vectors or `gaussian::integrate_hermite_r_rule()` with an R list.
@@ -23,7 +26,7 @@
 - Benchmark mixed-logit gradients at a fixed accuracy and compare the pointer
   and Armadillo interfaces on the same mixed-probit integral in the vignette.
 - Add checked Armadillo functions for existing quadrature problems. Derive from
-  `arma_problem` to define callbacks that take read-only Armadillo views and
+  `arma_integrand` to define callbacks that take read-only Armadillo views and
   return their results.
 - Provide C++ headers for fixed and adaptive Gauss-Hermite quadrature.
   Other R packages can use the headers through `LinkingTo`.

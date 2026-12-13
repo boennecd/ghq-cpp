@@ -47,12 +47,12 @@ arma::uvec const which_cat1{0, 1},
  n <- NCOL(Sigma)
  */
 
-context("combined_problem and gaussian::rescale_shift_problem works as expected") {
+context("Likelihood products and Gaussian transformations") {
   test_that("shifted mixed logit passes the adaptive GHQ derivative check") {
     simple_mem_stack<double> mem;
     mixed_mult_logit_term<false> logit1(eta1, which_cat1),
                                  logit2(eta2, which_cat2);
-    combined_problem combined({&logit1, &logit2});
+    integrands::likelihood_product combined({&logit1, &logit2});
     gaussian::rescale_shift_problem<false> problem(Sigma, mu, combined);
 
     auto const result = gaussian::check_adaptive_derivatives(
@@ -89,7 +89,7 @@ context("combined_problem and gaussian::rescale_shift_problem works as expected"
     mixed_mult_logit_term<false> logit_term1(eta1, which_cat1),
                                  logit_term2(eta2, which_cat2);
 
-    combined_problem prob_comb({&logit_term1, &logit_term2});
+    integrands::likelihood_product prob_comb({&logit_term1, &logit_term2});
     gaussian::rescale_shift_problem<false> prob(Sigma, mu, prob_comb);
 
     expect_true
@@ -163,7 +163,7 @@ context("combined_problem and gaussian::rescale_shift_problem works as expected"
       mixed_mult_logit_term<false> logit_term1(eta1, which_cat1),
                                    logit_term2(eta2, which_cat2);
 
-      combined_problem prob_comb({&logit_term1, &logit_term2});
+      integrands::likelihood_product prob_comb({&logit_term1, &logit_term2});
       gaussian::rescale_shift_problem<false> prob(Sigma, mu, prob_comb);
       gaussian::adaptive_problem prob_adap(prob, mem);
 
@@ -175,7 +175,7 @@ context("combined_problem and gaussian::rescale_shift_problem works as expected"
     mixed_mult_logit_term<true> logit_term1(eta1, which_cat1),
                                 logit_term2(eta2, which_cat2);
 
-    combined_problem prob_comb({&logit_term1, &logit_term2});
+    integrands::likelihood_product prob_comb({&logit_term1, &logit_term2});
     gaussian::rescale_shift_problem<true> prob(Sigma, mu, prob_comb);
     gaussian::adaptive_problem prob_adap(prob, mem);
 
@@ -194,4 +194,35 @@ context("combined_problem and gaussian::rescale_shift_problem works as expected"
       (std::abs(res[i + 1] - true_gr[i]) < 1e-3 * std::abs(true_gr[i]));
   }
 
+}
+
+namespace downstream {
+struct point_rule { double point; };
+
+inline void integrate_rule(double *out, point_rule rule, quadLik::integrand const &f,
+                           quadLik::simple_mem_stack<double> &mem) {
+  f.eval(&rule.point, 1, out, mem);
+  f.post_process(out, mem);
+}
+}
+
+context("Downstream integration rules") {
+  test_that("dispatch finds the rule and protects the caller's workspace") {
+    struct identity final : quadLik::integrand {
+      size_t n_vars() const override { return 1; }
+      size_t n_out() const override { return 1; }
+      void eval(double const *x, size_t, double *out,
+                quadLik::simple_mem_stack<double> &mem) const override {
+        mem.reset_to_mark();
+        *mem.get(1) = -1.;
+        *out = *x;
+      }
+    } f;
+    quadLik::simple_mem_stack<double> mem;
+    double *sentinel = mem.get(1);
+    *sentinel = 7.;
+    auto const result = quadLik::integrate(downstream::point_rule{3.}, f, mem);
+    expect_true(result[0] == 3.);
+    expect_true(*sentinel == 7.);
+  }
 }

@@ -5,8 +5,8 @@
 
 namespace {
 // Both interfaces call the same probit kernel. The Armadillo callback returns
-// an owning matrix, which arma_problem checks and copies to the output batch.
-class arma_probit final : public quadLik::arma_problem {
+// an owning matrix, which arma_integrand checks and copies to the output batch.
+class arma_probit final : public quadLik::arma_integrand {
   quadLik::mixed_probit_term<> const &term;
 
 public:

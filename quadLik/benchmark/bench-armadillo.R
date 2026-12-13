@@ -13,7 +13,7 @@ Rcpp::sourceCpp(code = '
 namespace {
 using workspace = quadLik::simple_mem_stack<double>;
 
-class pointer_problem final : public quadLik::quadrature_problem {
+class pointer_problem final : public quadLik::integrand {
 public:
   size_t n_vars() const override { return 1; }
   size_t n_out() const override { return 1; }
@@ -25,7 +25,7 @@ public:
   }
 };
 
-class armadillo_problem final : public quadLik::arma_problem {
+class armadillo_problem final : public quadLik::arma_integrand {
 public:
   size_t n_vars() const override { return 1; }
   size_t n_out() const override { return 1; }

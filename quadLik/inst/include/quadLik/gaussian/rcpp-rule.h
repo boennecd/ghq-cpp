@@ -8,7 +8,7 @@ namespace quadLik::gaussian {
 // Accept one fastGHQuad rule for tensor GHQ.
 // The R list owns the numeric buffers for the duration of this call.
 inline std::vector<double> integrate_hermite_r_rule(Rcpp::List const &input,
-                                            quadrature_problem const &problem,
+                                            integrand const &problem,
                                             simple_mem_stack<double> &mem,
                                             size_t target_size = default_batch_size) {
   if(!input.containsElementNamed("x") || !input.containsElementNamed("w"))

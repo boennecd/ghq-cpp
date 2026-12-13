@@ -58,7 +58,7 @@ struct derivative_check_result {
  *   bool ok = result.passed();
  */
 inline derivative_check_result check_adaptive_derivatives(
-  quadrature_problem const &problem, std::vector<std::vector<double>> const &points,
+  integrand const &problem, std::vector<std::vector<double>> const &points,
   simple_mem_stack<double> &mem, std::size_t integrand_index = 0,
   std::vector<derivative_evaluator> const &higher_derivatives = {},
   double abs_tol = 1e-7, double rel_tol = 1e-6, double step = 1e-4)

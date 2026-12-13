@@ -26,8 +26,8 @@ namespace quadLik::gaussian {
  *
  * where C.C^T = Psi is the Cholesky decomposition of Psi.
  */
-class adaptive_problem final : public quadrature_problem  {
-  quadrature_problem const &problem;
+class adaptive_problem final : public integrand  {
+  integrand const &problem;
   size_t const v_n_vars{problem.n_vars()},
                v_n_out{problem.n_out()};
 
@@ -44,12 +44,12 @@ class adaptive_problem final : public quadrature_problem  {
 public:
   /// class used to find the mode
   class mode_problem final : public PSQN::problem {
-    quadrature_problem const &problem;
+    integrand const &problem;
     simple_mem_stack<double> &mem;
     PSQN::psqn_uint const v_n_vars = problem.n_vars();
 
   public:
-    mode_problem(quadrature_problem const &problem, simple_mem_stack<double> &mem);
+    mode_problem(integrand const &problem, simple_mem_stack<double> &mem);
 
     PSQN::psqn_uint size() const { return v_n_vars; }
     double func(double const *val);
@@ -60,7 +60,7 @@ public:
   };
 
   adaptive_problem
-    (quadrature_problem const &problem, simple_mem_stack<double> &mem,
+    (integrand const &problem, simple_mem_stack<double> &mem,
      double const rel_eps = 1e-6, PSQN::psqn_uint const max_it = 1000L,
      double const c1 = .0001, double const c2 = .9, double const gr_tol = -1);
 
@@ -99,9 +99,9 @@ public:
  * stored during the quadrature.
  */
 template<bool comp_grad = false>
-class rescale_problem final : public quadrature_problem  {
+class rescale_problem final : public integrand  {
   arma::mat const Sigma_chol;
-  quadrature_problem const &inner_problem;
+  integrand const &inner_problem;
 
   size_t const v_n_vars = Sigma_chol.n_cols,
             n_out_inner{inner_problem.n_out()},
@@ -111,7 +111,7 @@ class rescale_problem final : public quadrature_problem  {
   double * rescale(double const *point, simple_mem_stack<double> &mem) const;
 
 public:
-  rescale_problem(arma::mat const &Sigma, quadrature_problem const &inner_problem);
+  rescale_problem(arma::mat const &Sigma, integrand const &inner_problem);
 
   size_t n_vars() const { return v_n_vars; }
   size_t n_out() const { return v_n_out; }
@@ -149,10 +149,10 @@ public:
  *   int x phi(x)g(C.x + m)dx
  */
 template<bool comp_grad = false>
-class rescale_shift_problem final : public quadrature_problem  {
+class rescale_shift_problem final : public integrand  {
   arma::vec const &m;
   arma::mat const Sigma_chol;
-  quadrature_problem const &inner_problem;
+  integrand const &inner_problem;
 
   size_t const v_n_vars = Sigma_chol.n_cols,
     n_out_inner{inner_problem.n_out()},
@@ -165,7 +165,7 @@ class rescale_shift_problem final : public quadrature_problem  {
 public:
   rescale_shift_problem
     (arma::mat const &Sigma, arma::vec const &m,
-     quadrature_problem const &inner_problem);
+     integrand const &inner_problem);
 
   size_t n_vars() const { return v_n_vars; }
   size_t n_out() const { return v_n_out; }

@@ -5,7 +5,7 @@ using namespace quadLik;
 
 namespace {
 
-struct check_problem : quadrature_problem {
+struct check_problem : integrand {
   bool wrong_value = false;
   bool wrong_slope = false;
   bool wrong_gradient = false;

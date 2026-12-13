@@ -2,14 +2,14 @@
 #define QUADLIK_DETAIL_QUADRATURE_IMPL_H
 
 
-namespace quadLik {
+namespace quadLik::integrands {
 
-inline combined_problem::combined_problem
-  (std::vector<quadrature_problem const *> const &problems):
+inline likelihood_product::likelihood_product
+  (std::vector<integrand const *> const &problems):
   problems{problems} {
     if(problems.size() > 0){
       size_t const n_vars_first{problems[0]->n_vars()};
-      for(quadrature_problem const * p : problems){
+      for(integrand const * p : problems){
         if(p->n_vars() != n_vars_first)
           throw std::invalid_argument("p->n_vars() != n_vars_first");
         else if(p->n_out() < 1)
@@ -18,7 +18,7 @@ inline combined_problem::combined_problem
     }
   }
 
-inline void combined_problem::eval
+inline void likelihood_product::eval
   (double const *points, size_t const n_points, double * __restrict__ outs,
    simple_mem_stack<double> &mem) const {
   simple_mem_stack<double>::scope scratch(mem);
@@ -62,7 +62,7 @@ inline void combined_problem::eval
   }
 }
 
-inline double combined_problem::log_integrand
+inline double likelihood_product::log_integrand
   (double const *point, simple_mem_stack<double> &mem) const {
   double out{};
   for(auto p : problems) {
@@ -72,7 +72,7 @@ inline double combined_problem::log_integrand
   return out;
 }
 
-inline double combined_problem::log_integrand_grad
+inline double likelihood_product::log_integrand_grad
   (double const *point, double * __restrict__ grad,
    simple_mem_stack<double> &mem) const {
   simple_mem_stack<double>::scope scratch(mem);
@@ -90,7 +90,7 @@ inline double combined_problem::log_integrand_grad
   return out;
 }
 
-inline void combined_problem::log_integrand_hess
+inline void likelihood_product::log_integrand_hess
   (double const *point, double *hess,
    simple_mem_stack<double> &mem) const {
   size_t const n_vars_sq{n_vars() * n_vars()};
@@ -107,7 +107,7 @@ inline void combined_problem::log_integrand_hess
   }
 }
 
-inline void combined_problem::post_process
+inline void likelihood_product::post_process
 (double *res, simple_mem_stack<double> &mem) const {
   double const integral{res[0]};
   res += 1;
@@ -132,6 +132,6 @@ inline void combined_problem::post_process
   }
 }
 
-} // namespace quadLik
+} // namespace quadLik::integrands
 
 #endif

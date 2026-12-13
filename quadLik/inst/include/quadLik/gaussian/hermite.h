@@ -21,7 +21,7 @@ struct hermite_rule_view {
  */
 inline void integrate_rule
   (double * __restrict__ res, hermite_rule_view const &ghq_data_in,
-   quadrature_problem const &problem, simple_mem_stack<double> &mem,
+   integrand const &problem, simple_mem_stack<double> &mem,
    size_t const target_size = default_batch_size);
 
 // recursive functions needed for quadrature implementation
@@ -117,7 +117,7 @@ inline void visit_tensor_batches(hermite_rule_view const &ghq_data_in, size_t n_
 }
 } // namespace detail
 
-inline void integrate_rule(double * __restrict__ res, hermite_rule_view const &rule, quadrature_problem const &problem,
+inline void integrate_rule(double * __restrict__ res, hermite_rule_view const &rule, integrand const &problem,
                 simple_mem_stack<double> &mem, size_t target_size) {
   auto const n_out = problem.n_out();
   if(n_out == 0) return;

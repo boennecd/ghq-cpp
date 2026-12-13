@@ -40,20 +40,22 @@ install.packages(pkgs = c("fastGHQuad", "microbenchmark"))
 
 ## Choose the integration measure
 
-Define the integrand in `quadLik::quadrature_problem` or `quadLik::arma_problem`.
-Its callback evaluates the function at the supplied points. The rule defines
+Derive from `quadLik::integrand` or `quadLik::arma_integrand`.
+The callback evaluates the function at the supplied points. The rule defines
 the domain and the weights. Pass the rule to `quadLik::integrate()`.
 
 For a Gaussian expectation, use a rule from `quadLik::gaussian`. That
 namespace also provides covariance transformations and mode adaptation.
 A downstream rule for another measure can define `integrate_rule(out, rule,
 problem, workspace)` in its own C++ namespace and use the same integrand.
-For example, the standard normal expectation of $x^2$ is 1, while its
-integral over $[-1,1]$ is $2/3$.
+
+Use `quadLik::integrands::likelihood_product` to multiply likelihood factors.
+For parameter derivatives, each factor must be strictly positive. Supply its
+value first, followed by its derivatives.
 
 ## Use the Armadillo interface
 
-Derive from `arma_problem` to define callbacks with Armadillo vectors and
+Derive from `arma_integrand` to define callbacks with Armadillo vectors and
 matrices. Each row of `points` contains one point. The callbacks receive
 const views of the input buffers. Treat the views and their aliases as
 read-only. Use them only during the call. Return owning results by value.
@@ -82,7 +84,7 @@ for your platform.
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
 
-class poisson_cluster final : public quadLik::arma_problem {
+class poisson_cluster final : public quadLik::arma_integrand {
   const arma::vec y, eta;
   const arma::mat Z;
   const double log_factorial;
@@ -137,7 +139,7 @@ double poisson_integral(const arma::vec &y, const arma::vec &eta,
   quadLik::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(y, eta, Z);
   const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
-  auto integrate = [&](const quadLik::quadrature_problem &model) {
+  auto integrate = [&](const quadLik::integrand &model) {
     if (rule.containsElementNamed("gk_level")) {
       const auto grid = quadLik::gaussian::genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
       return quadLik::integrate(grid, model, workspace)[0];
@@ -490,7 +492,7 @@ Write one column of outputs per quantity you want to integrate.
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
 
-class squared final : public quadLik::quadrature_problem {
+class squared final : public quadLik::integrand {
 public:
   std::size_t n_vars() const override { return 3; }
   std::size_t n_out() const override { return 1; }

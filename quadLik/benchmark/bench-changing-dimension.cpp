@@ -12,10 +12,10 @@ namespace {
 using namespace quadLik;
 using clock_type = std::chrono::steady_clock;
 
-Rcpp::DataFrame time_stream(const quadrature_problem &a, const quadrature_problem &b, int level,
+Rcpp::DataFrame time_stream(const integrand &a, const integrand &b, int level,
                             Rcpp::IntegerVector sequence, int repeats) {
   simple_mem_stack<double> mem;
-  std::array<quadrature_problem const *,2> models{&a, &b};
+  std::array<integrand const *,2> models{&a, &b};
   std::array<gaussian::genz_keister_grid,2> grids{gaussian::genz_keister(a.n_vars(),level), gaussian::genz_keister(b.n_vars(),level)};
   std::array<std::vector<double>,2> expected;
   for(size_t j = 0; j < models.size(); ++j) {

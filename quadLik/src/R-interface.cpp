@@ -162,7 +162,7 @@ double mixed_mult_logit_n_probit_term
 
   mixed_mult_logit_term<false> logit(eta, which_category);
   mixed_probit_term<false> probit(s, eta_probit, z);
-  combined_problem prob_comb({&logit, &probit});
+  integrands::likelihood_product prob_comb({&logit, &probit});
   gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
 
   auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);

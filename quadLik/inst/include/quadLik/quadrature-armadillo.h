@@ -26,7 +26,7 @@ inline void check_arma_shape(size_t const rows, size_t const cols) {
     throw std::invalid_argument("The requested dimensions exceed Armadillo limits");
 }
 
-inline void check_eval_dimensions(quadrature_problem const &problem,
+inline void check_eval_dimensions(integrand const &problem,
                                   arma::mat const &points, size_t const n_out) {
   if(points.n_cols != problem.n_vars())
     throw std::invalid_argument("The number of point columns must equal n_vars()");
@@ -40,7 +40,7 @@ inline void check_eval_result(arma::mat const &result, size_t const n_points,
       "The evaluation result must have n_points rows and n_out() columns");
 }
 
-inline void check_point(quadrature_problem const &problem, arma::vec const &point) {
+inline void check_point(integrand const &problem, arma::vec const &point) {
   if(point.n_elem != problem.n_vars())
     throw std::invalid_argument("The point length must equal n_vars()");
 }
@@ -48,7 +48,7 @@ inline void check_point(quadrature_problem const &problem, arma::vec const &poin
 
 /// Evaluate one point per row. The result has one column per output.
 /// The checked functions pass input buffers directly and allocate results.
-inline arma::mat eval(quadrature_problem const &problem, arma::mat const &points,
+inline arma::mat eval(integrand const &problem, arma::mat const &points,
                       simple_mem_stack<double> &mem) {
   auto const n_out = problem.n_out();
   detail::check_eval_dimensions(problem, points, n_out);
@@ -59,7 +59,7 @@ inline arma::mat eval(quadrature_problem const &problem, arma::mat const &points
   return result;
 }
 
-inline double log_integrand(quadrature_problem const &problem, arma::vec const &point,
+inline double log_integrand(integrand const &problem, arma::vec const &point,
                             simple_mem_stack<double> &mem) {
   detail::check_point(problem, point);
   simple_mem_stack<double>::scope scratch(mem);
@@ -67,7 +67,7 @@ inline double log_integrand(quadrature_problem const &problem, arma::vec const &
 }
 
 inline log_integrand_gradient log_integrand_grad(
-    quadrature_problem const &problem, arma::vec const &point,
+    integrand const &problem, arma::vec const &point,
     simple_mem_stack<double> &mem) {
   detail::check_point(problem, point);
   arma::vec gradient(point.n_elem, arma::fill::none);
@@ -77,7 +77,7 @@ inline log_integrand_gradient log_integrand_grad(
   return {value, std::move(gradient)};
 }
 
-inline arma::mat log_integrand_hess(quadrature_problem const &problem,
+inline arma::mat log_integrand_hess(integrand const &problem,
                                    arma::vec const &point,
                                    simple_mem_stack<double> &mem) {
   detail::check_point(problem, point);
@@ -89,7 +89,7 @@ inline arma::mat log_integrand_hess(quadrature_problem const &problem,
 }
 
 /// Return a processed copy of a raw result.
-inline arma::vec post_process(quadrature_problem const &problem,
+inline arma::vec post_process(integrand const &problem,
                               arma::vec const &result,
                               simple_mem_stack<double> &mem) {
   if(result.n_elem != problem.n_out())
@@ -110,7 +110,7 @@ inline arma::vec post_process(quadrature_problem const &problem,
  * them into the quadrature output buffers. Use the pointer interface to
  * avoid this allocation and copy when performance is important.
  */
-class arma_problem : public quadrature_problem {
+class arma_integrand : public integrand {
 protected:
   /// Return an n_points by n_out() matrix.
   virtual arma::mat eval(arma::mat const &points,
@@ -140,7 +140,7 @@ protected:
   }
 
 private:
-  friend arma::mat eval(arma_problem const &, arma::mat const &,
+  friend arma::mat eval(arma_integrand const &, arma::mat const &,
                         simple_mem_stack<double> &);
 
   // Armadillo requires a mutable pointer to construct an external-memory
@@ -210,7 +210,7 @@ private:
 };
 
 /// Evaluate an Armadillo callback and return its result after shape checks.
-inline arma::mat eval(arma_problem const &problem, arma::mat const &points,
+inline arma::mat eval(arma_integrand const &problem, arma::mat const &points,
                       simple_mem_stack<double> &mem) {
   auto const n_out = problem.n_out();
   detail::check_eval_dimensions(problem, points, n_out);

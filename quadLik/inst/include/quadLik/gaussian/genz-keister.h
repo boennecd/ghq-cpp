@@ -21,7 +21,7 @@ inline void check_sparse_batch(size_t dim, size_t outputs, size_t target_size) {
 
 class genz_keister_grid;
 /// Write n_out() values to a result buffer disjoint from the integration inputs.
-inline void integrate_rule(double * __restrict__ res, genz_keister_grid const &grid, quadrature_problem const &problem,
+inline void integrate_rule(double * __restrict__ res, genz_keister_grid const &grid, integrand const &problem,
                 simple_mem_stack<double> &mem);
 
 /// Owns the standardized nodes and signed weights for repeated integrations.
@@ -39,7 +39,7 @@ public:
   }
 
   friend void integrate_rule(double * __restrict__ res, genz_keister_grid const &grid,
-                  quadrature_problem const &problem, simple_mem_stack<double> &mem) {
+                  integrand const &problem, simple_mem_stack<double> &mem) {
     if(problem.n_vars() != grid.dimension)
       throw std::invalid_argument("Genz-Keister grid dimension differs from the problem");
     size_t const outputs = problem.n_out();
