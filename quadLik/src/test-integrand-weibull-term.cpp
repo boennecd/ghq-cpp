@@ -40,4 +40,18 @@ context("conditional Weibull likelihood") {
       }
     }
   }
+
+  test_that("inactive coordinates stay zero when the cumulative hazard overflows") {
+    simple_mem_stack<double> mem;
+    mixed_weibull_term<true> term(1, true, 2, -400, arma::vec{0., 1.});
+    double const point[2] = {0, 0};
+    double out[5], grad[2], hess[4];
+    term.eval(point, 1, out, mem);
+    for(double x : out)
+      expect_true(x == 0);
+    term.log_integrand_grad(point, grad, mem);
+    term.log_integrand_hess(point, hess, mem);
+    expect_true(grad[0] == 0);
+    expect_true(hess[0] == 0 && hess[1] == 0 && hess[2] == 0);
+  }
 }

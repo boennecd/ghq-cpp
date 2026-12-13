@@ -73,7 +73,7 @@ public:
                             simple_mem_stack<double> &) const override {
     auto const obs = evaluate(point);
     for(size_t j = 0; j < n_vars(); ++j)
-      grad[j] = shape * (obs.hazard - event) * z[j];
+      grad[j] = z[j] == 0 ? 0 : shape * (obs.hazard - event) * z[j];
     return obs.log_value;
   }
 
@@ -82,7 +82,7 @@ public:
     double const curvature = -shape * shape * evaluate(point).hazard;
     for(size_t j = 0; j < n_vars(); ++j)
       for(size_t i = 0; i < n_vars(); ++i)
-        hess[i + j*n_vars()] = curvature * z[i] * z[j];
+        hess[i + j*n_vars()] = z[i] == 0 || z[j] == 0 ? 0 : curvature * z[i] * z[j];
   }
 };
 
