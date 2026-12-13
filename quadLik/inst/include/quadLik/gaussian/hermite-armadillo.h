@@ -26,7 +26,7 @@ inline void check_ghq_workspace(std::uintmax_t const n_nodes,
 
   // The pointer kernel also multiplies n_points by n_nodes in its loop
   // condition after it reaches the final batch size.
-  auto const scratch = 2 * n_nodes + n_points * (1 + std::uintmax_t(n_vars) + n_out);
+  auto const scratch = n_points * (1 + std::uintmax_t(n_vars) + n_out);
   if(n_points * n_nodes > std::numeric_limits<size_t>::max() ||
      scratch > std::vector<double>().max_size())
     throw std::invalid_argument("The quadrature workspace size exceeds supported limits");
