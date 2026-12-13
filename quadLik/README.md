@@ -43,10 +43,18 @@ receive const views of the input buffers. Treat the views and their
 aliases as read-only. Use them only during the call. Return owning
 results by value.
 
-Consider a cluster of four Poisson counts with three random effects.
-Given $u \sim N(0, \Sigma)$, the counts are independent with means
-$\exp(\eta_i + z_i^\top u)$. The marginal likelihood is the integral of
-the product of the four conditional probabilities over $u$.
+Consider four Poisson counts in one cluster. Given
+$u \sim N(0, \Sigma)$, the counts are independent with means
+$\mu_i = \exp(\eta_i + x_i^\top \beta + z_i^\top u)$. Each row of $X$
+and $Z$ corresponds to one count. The offsets $\eta$ and covariance
+$\Sigma$ are known. We estimate the coefficients $\beta$ by integrating
+the conditional likelihood over $u$.
+
+At each node, let $f$ be the conditional likelihood and
+$s = X^\top(y - \mu)$. The gradient of $f$ is $fs$ and its Hessian is
+$f(ss^\top - X^\top \mathrm{diag}(\mu)X)$. The `eval()` callback can
+return just $f$ or append these derivatives in column-major order. The
+adaptive callbacks differentiate with respect to $u$.
 
 The vignette compiles the code with `Rcpp::sourceCpp()`. To try it
 locally, save it as `poisson.cpp` and use a C++17 compiler and the R
@@ -69,46 +77,60 @@ package build tools for your platform.
 // [[Rcpp::plugins(cpp17)]]
 
 class poisson_cluster final : public quadLik::arma_integrand {
-  const arma::vec y, eta;
-  const arma::mat Z;
+  const arma::vec y, fixed;
+  const arma::mat X, Z;
   const double log_factorial;
-  const bool intercept_derivatives;
+  const bool derivatives;
 
 public:
-  poisson_cluster(const arma::vec &y, const arma::vec &eta, const arma::mat &Z,
-                  bool intercept_derivatives = false)
-    : y(y), eta(eta), Z(Z), log_factorial(arma::accu(arma::lgamma(y + 1))),
-      intercept_derivatives(intercept_derivatives) {
-    if (y.is_empty() || eta.n_elem != y.n_elem || Z.n_rows != y.n_elem)
+  poisson_cluster(const arma::vec &beta, const arma::vec &y, const arma::vec &eta,
+                  const arma::mat &X, const arma::mat &Z, bool derivatives)
+    : y(y), fixed(eta + X * beta), X(X), Z(Z),
+      log_factorial(arma::accu(arma::lgamma(y + 1))), derivatives(derivatives) {
+    if (y.is_empty() || X.n_cols == 0 || fixed.n_elem != y.n_elem || Z.n_rows != y.n_elem)
       throw std::invalid_argument("Supply one offset and design row per count");
   }
 
   std::size_t n_vars() const override { return Z.n_cols; }
-  std::size_t n_out() const override { return intercept_derivatives ? 3 : 1; }
+  std::size_t n_out() const override {
+    const auto p = X.n_cols;
+    return derivatives ? 1 + p + p * p : 1;
+  }
 
 protected:
   arma::mat eval(const arma::mat &points,
                  quadLik::simple_mem_stack<double> &) const override {
     arma::mat predictor = points * Z.t();
-    predictor.each_row() += eta.t();
-    const arma::vec total_mean = arma::sum(arma::exp(predictor), 1);
-    const arma::vec value = arma::exp(predictor * y - total_mean - log_factorial);
-    if (!intercept_derivatives) return value;
-    const arma::vec score = arma::accu(y) - total_mean;
-    return arma::join_rows(value, value % score,
-                           value % (arma::square(score) - total_mean));
+    predictor.each_row() += fixed.t();
+    const arma::mat mean = arma::exp(predictor);
+    const arma::vec value = arma::exp(predictor * y - arma::sum(mean, 1) - log_factorial);
+    if (!derivatives) return value;
+
+    const auto p = X.n_cols;
+    arma::mat score = -mean * X;
+    score.each_row() += y.t() * X;
+    arma::mat out(points.n_rows, n_out());
+    out.col(0) = value;
+    for (arma::uword j = 0; j < p; ++j) {
+      out.col(1 + j) = value % score.col(j);
+      for (arma::uword i = 0; i < p; ++i) {
+        const arma::vec curvature = mean * (X.col(i) % X.col(j));
+        out.col(1 + p + i + j * p) = value % (score.col(i) % score.col(j) - curvature);
+      }
+    }
+    return out;
   }
 
   double log_integrand(const arma::vec &u,
                        quadLik::simple_mem_stack<double> &) const override {
-    const arma::vec predictor = eta + Z * u;
+    const arma::vec predictor = fixed + Z * u;
     return arma::dot(y, predictor) - arma::accu(arma::exp(predictor))
       - log_factorial;
   }
 
   quadLik::log_integrand_gradient log_integrand_grad(
       const arma::vec &u, quadLik::simple_mem_stack<double> &) const override {
-    const arma::vec predictor = eta + Z * u;
+    const arma::vec predictor = fixed + Z * u;
     const arma::vec mean = arma::exp(predictor);
     return {arma::dot(y, predictor) - arma::accu(mean) - log_factorial,
             Z.t() * (y - mean)};
@@ -116,7 +138,7 @@ protected:
 
   arma::mat log_integrand_hess(
       const arma::vec &u, quadLik::simple_mem_stack<double> &) const override {
-    const arma::vec mean = arma::exp(eta + Z * u);
+    const arma::vec mean = arma::exp(fixed + Z * u);
     arma::mat weighted_Z = Z;
     weighted_Z.each_col() %= mean;
     return -Z.t() * weighted_Z;
@@ -141,51 +163,44 @@ std::vector<double> integrate_cluster(const quadLik::integrand &cluster,
 }
 
 // [[Rcpp::export(rng = false)]]
-double poisson_integral(const arma::vec &y, const arma::vec &eta,
-                        const arma::mat &Z, const arma::mat &Sigma,
-                        int k, bool nested, bool adaptive) {
+std::vector<double> poisson_likelihood(
+    const arma::vec &beta, const arma::vec &y, const arma::vec &eta,
+    const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma,
+    int k, bool nested, bool adaptive, bool derivatives) {
   quadLik::simple_mem_stack<double> workspace;
-  const poisson_cluster cluster(y, eta, Z);
-  return integrate_cluster(cluster, Sigma, k, nested, adaptive, workspace)[0];
-}
-
-// [[Rcpp::export(rng = false)]]
-bool check_poisson_derivatives(const arma::vec &y, const arma::vec &eta,
-                               const arma::mat &Z, const arma::mat &Sigma) {
-  quadLik::simple_mem_stack<double> workspace;
-  const poisson_cluster cluster(y, eta, Z);
-  const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
-  const auto result =
-    quadLik::gaussian::check_adaptive_derivatives(problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
-  return result.passed();
-}
-
-// [[Rcpp::export(rng = false)]]
-std::vector<double> poisson_intercept(double beta, const arma::vec &y,
-                                      const arma::vec &eta, const arma::mat &Z,
-                                      const arma::mat &Sigma, int k, bool nested,
-                                      bool adaptive) {
-  quadLik::simple_mem_stack<double> workspace;
-  const poisson_cluster cluster(y, eta + beta, Z, true);
+  const poisson_cluster cluster(beta, y, eta, X, Z, derivatives);
   return integrate_cluster(cluster, Sigma, k, nested, adaptive, workspace);
 }
 
 // [[Rcpp::export(rng = false)]]
-bool check_intercept(const std::vector<double> &intercepts, const arma::vec &y,
-                     const arma::vec &eta, const arma::mat &Z, const arma::mat &Sigma,
-                     int k, bool nested, bool adaptive) {
+bool check_poisson_derivatives(
+    const arma::vec &beta, const arma::vec &y, const arma::vec &eta,
+    const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma) {
   quadLik::simple_mem_stack<double> workspace;
-  auto make_problem = [&](const std::vector<double> &b) {
-    return poisson_cluster(y, eta + b[0], Z, true);
+  const poisson_cluster cluster(beta, y, eta, X, Z, false);
+  const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
+  const auto result = quadLik::gaussian::check_adaptive_derivatives(
+    problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
+  return result.passed();
+}
+
+// [[Rcpp::export(rng = false)]]
+bool check_likelihood(
+    const std::vector<double> &beta, const arma::vec &y, const arma::vec &eta,
+    const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma,
+    int k, bool adaptive) {
+  using namespace quadLik::gaussian;
+  quadLik::simple_mem_stack<double> workspace;
+  auto make_problem = [&](const std::vector<double> &par) {
+    return poisson_cluster(arma::vec(par), y, eta, X, Z, true);
   };
   auto integrate_at = [&](const quadLik::integrand &cluster) {
-    return integrate_cluster(cluster, Sigma, k, nested, adaptive, workspace);
+    return integrate_cluster(cluster, Sigma, k, false, adaptive, workspace);
   };
-  std::vector<std::vector<double>> parameters;
-  for (double beta : intercepts) parameters.push_back({beta});
-  return quadLik::gaussian::check_extended_derivatives(
-    make_problem, integrate_at, quadLik::gaussian::likelihood_outputs::value_gradient_hessian,
-    parameters, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace).passed();
+  const auto result = check_extended_derivatives(
+    make_problem, integrate_at, likelihood_outputs::value_gradient_hessian,
+    beta, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
+  return result.passed();
 }
 ```
 
@@ -197,9 +212,14 @@ Compile the file from its directory in R.
 Rcpp::sourceCpp(file = "poisson.cpp")
 ```
 
+Use an intercept and a time slope for the fixed effects. Start both
+coefficients at zero. The random effects also include a group effect.
+
 ``` r
 y <- c(0, 2, 1, 1)
-Z <- cbind(intercept = 1, time = c(-1, -0.4, 0.35, 1), group = c(0, 1, 0, 1))
+X <- cbind(intercept = 1, time = c(-1, -0.4, 0.35, 1))
+Z <- cbind(X, group = c(0, 1, 0, 1))
+beta0 <- c(intercept = 0, time = 0)
 Sigma <- matrix(data = c(0.7, 0.16, -0.1,
                          0.16, 0.6, 0.09,
                          -0.1, 0.09, 0.45), nrow = 3)
@@ -226,8 +246,8 @@ estimate. Check convergence before taking its logarithm.
 
 ``` r
 cluster_likelihood <- function(k, adaptive, nested = FALSE) {
-  poisson_integral(y = y, eta = eta, Z = Z, Sigma = Sigma,
-                   k = k, nested = nested, adaptive = adaptive)
+  poisson_likelihood(beta = beta0, y = y, eta = eta, X = X, Z = Z, Sigma = Sigma,
+                     k = k, nested = nested, adaptive = adaptive, derivatives = FALSE)
 }
 data.frame(
   grid = rep(x = c("Tensor", "Genz–Keister"), each = 2L),
@@ -259,7 +279,7 @@ points in the standardized random-effect coordinates. At each point, the
 selected integrand output must be positive and finite.
 
 ``` r
-check_poisson_derivatives(y = y, eta = eta, Z = Z, Sigma = Sigma)
+check_poisson_derivatives(beta = beta0, y = y, eta = eta, X = X, Z = Z, Sigma = Sigma)
 ```
 
     ## [1] TRUE
@@ -270,98 +290,97 @@ and component indices, derivative order, and both values.
 
 ## Check the likelihood derivatives before fitting
 
-Add a common intercept $\beta$ to the offsets. At each node, let $f$ be
-the conditional likelihood, $m$ the sum of the Poisson means, and
-$s = \sum_i y_i - m$. The three columns of `eval()` contain $f$, $fs$,
-and $f(s^2-m)$. Integrating them gives the cluster likelihood $L$, its
-derivative $g$, and its second derivative $H$ with respect to the
-intercept. The adaptive mode callbacks still differentiate with respect
-to the random effects.
-
-`check_intercept()` runs the existing adaptive callback check at two
-random-effect points for each trial intercept. It then checks the
-intercept derivatives at those points and after integration. Both the
-gradient and Hessian references come from finite differences of the
-first output. Adaptive integration finds the mode and scale again at
-each perturbed intercept. Use enough nodes for the derivatives to
-converge.
+Check several coefficient vectors before fitting. Each call to
+`check_extended_derivatives()` checks the adaptive callbacks and the
+derivatives with respect to one $\beta$. It numerically differentiates
+the first output at the supplied random-effect points and again after
+integration. For adaptive quadrature, each perturbation of $\beta$
+requires a new mode and scale. Increase the order if the quadrature
+error exceeds the tolerance.
 
 ``` r
-k <- 32L
-timing <- system.time(expr = {
-  checks <- vapply(X = c(fixed = FALSE, adaptive = TRUE), FUN = function(adaptive) {
-    check_intercept(intercepts = c(-0.2, 0.1, 0.4), y = y, eta = eta, Z = Z, Sigma = Sigma,
-                    k = k, nested = FALSE, adaptive = adaptive)
+trial <- list(start = beta0, positive_slope = c(-0.2, 0.1),
+              negative_slope = c(0.1, -0.2))
+check_rule <- function(adaptive) {
+  vapply(X = trial, FUN = function(beta) {
+    check_likelihood(beta = beta, y = y, eta = eta, X = X, Z = Z, Sigma = Sigma,
+                     k = 20L, adaptive = adaptive)
   }, FUN.VALUE = logical(length = 1L))
+}
+timing <- system.time(expr = {
+  checks <- cbind(fixed = check_rule(adaptive = FALSE),
+                  adaptive = check_rule(adaptive = TRUE))
 })
 stopifnot(all(checks))
 checks
 ```
 
-    ##    fixed adaptive
-    ##     TRUE     TRUE
+    ##                fixed adaptive
+    ## start           TRUE     TRUE
+    ## positive_slope  TRUE     TRUE
+    ## negative_slope  TRUE     TRUE
 
 ``` r
 timing[["elapsed"]]
 ```
 
-    ## [1] 0.732
+    ## [1] 1.151
 
-Both entries should be `TRUE`. The last number is the elapsed time in
-seconds for both checks together on the machine that rendered the
-vignette. For several parameters, supply the gradient in parameter order
-and the full Hessian in column-major order. Select `value_gradient` when
-the model supplies only the value and gradient. For a failed check,
-inspect `result.by_parameter[i].failures`. Each entry identifies the
-check, derivative order, component, and both values. For a positive
-cluster likelihood, the log-likelihood score is $g/L$ and its Hessian is
-$H/L - (g/L)(g/L)^\top$. Sum these contributions across independent
-clusters.
+Each row shows the results for one coefficient vector. The last number
+gives the elapsed time in seconds for all six checks. If a check fails,
+inspect `result.failures` in `check_likelihood()` for the derivative
+order, component and both values. Use
+`likelihood_outputs::value_gradient` for a model that supplies only the
+value and gradient.
 
-Fit the intercept by minimizing the negative log likelihood with
-`stats::nlminb()`. Supply the checked derivatives, then inspect the
-optimizer’s iteration count and its counts of objective and gradient
-evaluations. These counts cover the fit.
+## Fit the intercept and time slope
+
+With `derivatives = TRUE`, `poisson_likelihood()` returns the likelihood
+$L$, the gradient $g$ and the full Hessian $H$ in one vector. For two
+coefficients, entries 2 and 3 contain $g$ and entries 4 through 7
+contain $H$. Minimize $-\log L$ with gradient $-g/L$ and Hessian
+$(g/L)(g/L)^\top - H/L$.
 
 ``` r
-negative_log_likelihood <- function(beta) {
-  value <- poisson_integral(y = y, eta = eta + beta, Z = Z, Sigma = Sigma,
-                            k = k, nested = FALSE, adaptive = TRUE)
-  -log(x = value)
+likelihood <- function(beta, derivatives) {
+  poisson_likelihood(beta = beta, y = y, eta = eta, X = X, Z = Z, Sigma = Sigma,
+                     k = 20L, nested = FALSE, adaptive = TRUE, derivatives = derivatives)
 }
-likelihood_derivatives <- function(beta) {
-  poisson_intercept(beta = beta, y = y, eta = eta, Z = Z, Sigma = Sigma,
-                    k = k, nested = FALSE, adaptive = TRUE)
+negative_log_likelihood <- function(beta) {
+  -log(x = likelihood(beta = beta, derivatives = FALSE))
 }
 gradient <- function(beta) {
-  z <- likelihood_derivatives(beta = beta)
-  -z[2L] / z[1L]
+  z <- likelihood(beta = beta, derivatives = TRUE)
+  -z[2:3] / z[1L]
 }
 hessian <- function(beta) {
-  z <- likelihood_derivatives(beta = beta)
-  matrix(data = (z[2L] / z[1L])^2 - z[3L] / z[1L])
+  z <- likelihood(beta = beta, derivatives = TRUE)
+  score <- z[2:3] / z[1L]
+  tcrossprod(x = score) - matrix(data = z[4:7], nrow = 2L) / z[1L]
 }
-fit <- stats::nlminb(start = 0.1, objective = negative_log_likelihood,
+fit <- stats::nlminb(start = beta0, objective = negative_log_likelihood,
                      gradient = gradient, hessian = hessian)
-stopifnot(fit$convergence == 0L, abs(x = gradient(beta = fit$par)) < 1e-5)
+stopifnot(fit$convergence == 0L, max(abs(x = gradient(beta = fit$par))) < 1e-5)
 fit[c("par", "iterations", "evaluations", "message")]
 ```
 
     ## $par
-    ## [1] 0.2270282
+    ## intercept      time
+    ## 0.2767752 0.3368974
     ##
     ## $iterations
     ## [1] 3
     ##
     ## $evaluations
     ## function gradient
-    ##        4        3
+    ##        4        4
     ##
     ## $message
     ## [1] "relative convergence (4)"
 
 ## Compare runtime and error
 
+Return to the starting coefficients `beta0` for the comparisons below.
 Use the adaptive rule with 64 nodes per dimension as the reference.
 Check it against a fixed rule with 80 nodes per dimension before
 comparing errors for smaller rules.
@@ -750,10 +769,9 @@ and C++ bindings. To make the examples available to users of your
 package, add the exports for the functions you included.
 
 ``` r
-export(poisson_integral)
+export(poisson_likelihood)
 export(check_poisson_derivatives)
-export(check_intercept)
-export(poisson_intercept)
+export(check_likelihood)
 export(second_moment)
 ```
 
