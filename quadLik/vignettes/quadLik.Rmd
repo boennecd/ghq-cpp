@@ -478,18 +478,27 @@ The three nodes are $-\sqrt{3}, 0, \sqrt{3}$ and the weights are
 $1/6, 2/3, 1/6$. A classical Hermite table for $\exp(-t^2)$ uses a
 different scale. Its nodes $t_i$ and weights $a_i$ correspond to
 $x_i = \sqrt{2}t_i$ and $w_i = a_i/\sqrt{\pi}$ in this package.
-If you previously applied this conversion to the output of `hermite_rule`,
-remove it. Calls to `integrate()` already compute normal expectations.
 
-### Prepare a rule for repeated calls
+### Reuse quadrature rules
 
-Use `auto rule = quadLik::gaussian::hermite_rule(order);` to prepare a
-tensor rule. Pass it to `quadLik::integrate(rule, problem, workspace)`.
-Orders 1 through 64 use tables. Larger orders share an immutable cached
-rule for the lifetime of the loaded library.
+Gauss–Hermite rules are reused automatically. Orders 1 through 64 use
+precomputed tables. For larger orders, the library computes each rule
+once and caches it for the lifetime of the loaded library.
 
-For repeated Genz–Keister integrations, prepare the grid once. Reuse it for
-problems of the same dimension. Each problem can use its own mode and curvature.
+```cpp
+using namespace quadLik::gaussian;
+auto tensor = quadLik::integrate(hermite{15}, problem, workspace);
+```
+
+For repeated Genz–Keister integrations, use the shared cache. Calls with
+the same dimension, level and batch size can share a grid even when the
+problems have different modes and curvatures.
+
+```cpp
+auto shared = quadLik::integrate(genz_keister_cached{5}, problem, workspace);
+```
+
+To manage the grid yourself, build it once and pass it to each call.
 
 ```cpp
 #include <quadLik/gaussian/genz-keister.h>
@@ -498,9 +507,9 @@ auto grid = quadLik::gaussian::make_genz_keister_grid(problem.n_vars(), 8);
 auto result = quadLik::integrate(grid, problem, workspace);
 ```
 
-When independent calls need the same grid, use the shared cache. It keys
-grids by dimension, level, and batch size. Each worker keeps two recent grid keys and weak references. A hit in either
-slot bypasses the map mutex. Workers can share the same grid storage.
+To hold a cached grid across several calls, acquire a handle with
+`cached_genz_keister()`. Each worker keeps weak references to its two
+most recent grids so that a cache hit can bypass the map mutex.
 
 ```cpp
 #include <quadLik/gaussian/genz-keister-cache.h>
