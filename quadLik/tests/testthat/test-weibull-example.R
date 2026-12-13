@@ -44,7 +44,7 @@ test_that("a constant Weibull term factors out of the joint likelihood", {
     value <- mixed_mult_logit_n_weibull_term(
       eta = matrix(data = 0), which_category = 0L, time = 0.8, event = FALSE,
       shape = 1.2, eta_weibull = 0, Sigma = matrix(data = 1), z = 0,
-      weights = rule$w, order = order, use_adaptive = adaptive
+      order = 20L, use_adaptive = adaptive
     )
     # Symmetry gives a marginal logit probability of one half.
     expect_equal(object = value, expected = 0.5 * exp(x = -0.8^1.2),
