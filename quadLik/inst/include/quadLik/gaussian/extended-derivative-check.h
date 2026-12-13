@@ -19,10 +19,13 @@ struct extended_derivative_check_result {
 
 /**
  * At each parameter vector, run check_adaptive_derivatives on output zero.
- * Check parameter derivatives both at each random-effect point and after
- * integration. Supply eval columns [value, gradient, optional full Hessian]
- * with the Hessian in column-major order. Both numerical references use only
- * the first column. Use enough quadrature nodes for the derivatives to converge.
+ * Supply eval columns [value, gradient, optional full Hessian] with the
+ * Hessian in column-major order. At each random-effect point, numerically
+ * differentiate the first output with respect to the model parameters to
+ * check both the gradient and Hessian. Repeat the check on the integrated
+ * outputs. This also tests batched evaluation and post-processing.
+ * For adaptive quadrature, increase the number of nodes until the
+ * quadrature error is small relative to the tolerance.
  *
  * make_problem(theta) returns a problem with its parameters set to theta.
  * integrate_at(problem) returns all integrated outputs. Apply the same rule
