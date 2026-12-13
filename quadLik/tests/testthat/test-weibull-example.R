@@ -12,7 +12,7 @@ reference <- function(u) {
     dnorm(x = u)
 }
 
-test_that("both Weibull interfaces integrate the cluster likelihood", {
+test_that("both Weibull interfaces integrate the cluster likelihood with a cached rule", {
   expected <- integrate(f = reference, lower = -10, upper = 10, rel.tol = 1e-12)$value
   # Integrate reference(u) times each conditional log-likelihood derivative.
   # The distinct entries check how the R wrapper splits the output buffer.
@@ -25,11 +25,11 @@ test_that("both Weibull interfaces integrate the cluster likelihood", {
   )
   for (armadillo in c(FALSE, TRUE)) {
     value <- mixed_weibull_example(time = time, event = event, shape = 1.3,
-                                   eta = eta, Z = Z, order = 32L,
+                                   eta = eta, Z = Z, order = 65L,
                                    use_armadillo = armadillo)
     expect_equal(object = value, expected = expected, tolerance = 1e-10)
     result <- mixed_weibull_example_grad(time = time, event = event, shape = 1.3,
-                                         eta = eta, Z = Z, order = 32L,
+                                         eta = eta, Z = Z, order = 65L,
                                          use_armadillo = armadillo)
     expect_equal(object = result, expected = gradient, tolerance = 1e-9)
   }
