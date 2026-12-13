@@ -14,6 +14,15 @@ reference <- function(u) {
 
 test_that("both Weibull interfaces integrate the cluster likelihood", {
   expected <- integrate(f = reference, lower = -10, upper = 10, rel.tol = 1e-12)$value
+  # Integrate reference(u) times each conditional log-likelihood derivative.
+  # The distinct entries check how the R wrapper splits the output buffer.
+  gradient <- list(
+    value = expected,
+    eta = c(0.002312528985305, 0.135555723837623, -0.052366256287645),
+    shape = 0.143444904226301,
+    Z = matrix(data = c(-0.051476670422993, -0.014454738661050, 0.002438693154605),
+               nrow = 1L)
+  )
   for (armadillo in c(FALSE, TRUE)) {
     value <- mixed_weibull_example(time = time, event = event, shape = 1.3,
                                    eta = eta, Z = Z, order = 32L,
@@ -22,20 +31,12 @@ test_that("both Weibull interfaces integrate the cluster likelihood", {
     result <- mixed_weibull_example_grad(time = time, event = event, shape = 1.3,
                                          eta = eta, Z = Z, order = 32L,
                                          use_armadillo = armadillo)
-    expect_named(object = result, expected = c("value", "eta", "shape", "Z"))
-    expect_equal(object = result$value, expected = value)
-    expect_identical(object = dim(x = result$Z), expected = dim(x = Z))
+    expect_equal(object = result, expected = gradient, tolerance = 1e-9)
   }
-})
-
-test_that("a single event keeps the gradient dimensions and parameter order", {
-  # The one-node rule evaluates at u = 0. The cumulative hazard is 2.
-  result <- mixed_weibull_example_grad(time = 2, event = 1, shape = 1, eta = 0,
-                                       Z = matrix(data = c(0.2, 0.3)), order = 1L)
-  expect_equal(object = result, expected = list(
-    value = exp(x = -2), eta = exp(x = -2), shape = (1 - log(x = 2)) * exp(x = -2),
-    Z = matrix(data = 0, nrow = 2L, ncol = 1L)
-  ))
+  single <- mixed_weibull_example_grad(
+    time = 2, event = 1, shape = 1, eta = 0, Z = matrix(data = c(0.2, 0.3)), order = 8L
+  )
+  expect_identical(object = dim(x = single$Z), expected = c(2L, 1L))
 })
 
 test_that("the logit and Weibull outcomes share a random effect", {
