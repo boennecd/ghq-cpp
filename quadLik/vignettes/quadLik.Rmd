@@ -22,6 +22,8 @@ if (knitr::pandoc_to(fmt = "gfm")) {
 <!-- Generated from vignettes/quadLik.Rmd. Run Rscript tools/render-readme.R. -->
 
 [![R-CMD-check](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml)
+[![CRAN version](https://www.r-pkg.org/badges/version/quadLik)](https://CRAN.R-project.org/package=quadLik)
+[![CRAN downloads](https://cranlogs.r-pkg.org/badges/last-month/quadLik)](https://cranlogs.r-pkg.org/)
 ```
 
 Compute expectations under multivariate normal distributions using fixed or
@@ -36,7 +38,7 @@ The [C++ core](`r package_file("inst/include/quadLik/LICENSE")`) in
 the R API and the adapters in `inst/include/quadLikR/`, uses GPL version 3
 or later. Each dependency retains its own license.
 
-To use the core without R, install standalone Armadillo and BLAS.
+For standalone C++, include `<quadLik/core.h>`. Install Armadillo and BLAS.
 Set `PSQN_INCLUDE` to the `inst/include` directory of the psqn 0.3.2
 source tree. Leave `PSQN_W_LAPACK` undefined. From the `quadLik` directory in
 a repository checkout, compile and run the [standalone example](`r package_file("tools/standalone.cpp")`).
@@ -48,6 +50,7 @@ g++ -std=c++17 -Iinst/include -I"$PSQN_INCLUDE" tools/standalone.cpp -larmadillo
 
 ## Install
 
+Use R 4.4.0 or later and the R package build tools for your platform.
 Install the development version from GitHub with `remotes`.
 
 ```{r, eval = FALSE, purl = FALSE}
@@ -56,6 +59,9 @@ install.packages(pkgs = "microbenchmark")
 ```
 
 ## Choose the integration measure
+
+For Rcpp, include `<quadLik.h>`. This GPL-licensed header includes
+`<RcppArmadillo.h>` before the core and provides the R adapters.
 
 Derive from `quadLik::integrand` or `quadLik::arma_integrand`.
 The callback evaluates the function at the supplied points. The rule defines
@@ -91,25 +97,12 @@ return just $f$ or append these derivatives in column-major order.
 The adaptive callbacks differentiate with respect to $u$.
 
 The vignette compiles the code with `Rcpp::sourceCpp()`. To try it locally,
-save it as `poisson.cpp` and use a C++17 compiler and the R package build tools
-for your platform.
+save it as `poisson.cpp`.
 
 ```{Rcpp poisson-example, purl = FALSE}
-// Request Fortran character lengths on older R versions.
-#ifndef USE_FC_LEN_T
-#define USE_FC_LEN_T
-#endif
-
-#include <RcppArmadillo.h>
-#include <quadLik/gaussian/transform.h>
-#include <quadLik/quadrature-armadillo.h>
-#include <quadLik/gaussian/hermite.h>
-#include <quadLik/gaussian/genz-keister.h>
-#include <quadLik/gaussian/derivative-check.h>
-#include <quadLik/gaussian/extended-derivative-check.h>
+#include <quadLik.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
-// [[Rcpp::plugins(cpp17)]]
 
 class poisson_cluster final : public quadLik::arma_integrand {
   const arma::vec y, fixed;
@@ -491,17 +484,9 @@ The first output is the likelihood. The remaining outputs are the derivatives
 in column order of the offset matrix.
 
 ```{Rcpp logit-gradient-example, purl = FALSE}
-#ifndef USE_FC_LEN_T
-#define USE_FC_LEN_T
-#endif
-#include <RcppArmadillo.h>
-#include <quadLik/gaussian/transform.h>
-#include <quadLik/gaussian/genz-keister-cache.h>
-#include <quadLik/integrand-mixed-mult-logit-term.h>
-#include <quadLik/gaussian/hermite.h>
+#include <quadLik.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
-// [[Rcpp::plugins(cpp17)]]
 // [[Rcpp::export(rng = false)]]
 std::vector<double> logit_example(const arma::mat &eta, const arma::mat &Sigma,
                                   const arma::uvec &category, int k, bool nested) {
@@ -591,8 +576,7 @@ dimension from `problem.n_vars()`. Both forms accept an optional final
 argument for the target batch size.
 
 ```cpp
-#include <quadLik/gaussian/hermite.h>
-#include <quadLik/gaussian/genz-keister-cache.h>
+#include <quadLik.h>
 
 using namespace quadLik::gaussian;
 auto tensor = quadLik::integrate(hermite{15}, problem, workspace);
@@ -608,8 +592,7 @@ quadLik::integrate(out, genz_keister_cached{5}, problem, workspace, 64);
 - `genz_keister_cached{5}` requests the same grid from the shared cache.
 
 For an Armadillo result, call
-`quadLik::gaussian::integrate_hermite(15, problem, workspace)` from
-`<quadLik/gaussian/hermite-armadillo.h>`.
+`quadLik::gaussian::integrate_hermite(15, problem, workspace)`.
 
 ### Standard normal convention
 
@@ -636,6 +619,8 @@ precomputed tables. For larger orders, the library computes each rule
 once and caches it for the lifetime of the loaded library.
 
 ```cpp
+#include <quadLik.h>
+
 using namespace quadLik::gaussian;
 auto tensor = quadLik::integrate(hermite{15}, problem, workspace);
 ```
@@ -645,13 +630,16 @@ the same dimension, level and batch size can share a grid even when the
 problems have different modes and curvatures.
 
 ```cpp
-auto shared = quadLik::integrate(genz_keister_cached{5}, problem, workspace);
+#include <quadLik.h>
+
+auto shared = quadLik::integrate(quadLik::gaussian::genz_keister_cached{5},
+                                 problem, workspace);
 ```
 
 To manage the grid yourself, build it once and pass it to each call.
 
 ```cpp
-#include <quadLik/gaussian/genz-keister.h>
+#include <quadLik.h>
 
 auto grid = quadLik::gaussian::make_genz_keister_grid(problem.n_vars(), 8);
 auto result = quadLik::integrate(grid, problem, workspace);
@@ -662,7 +650,7 @@ To hold a cached grid across several calls, acquire a handle with
 most recent grids so that a cache hit can bypass the map mutex.
 
 ```cpp
-#include <quadLik/gaussian/genz-keister-cache.h>
+#include <quadLik.h>
 
 auto grid = quadLik::gaussian::cached_genz_keister(problem.n_vars(), 8);
 auto result = quadLik::integrate(*grid, problem, workspace);
@@ -683,12 +671,9 @@ The callback receives a column-major matrix with one row per point and one colum
 Write one column of outputs per quantity you want to integrate.
 
 ```cpp
-#include <RcppArmadillo.h>
-#include <quadLik/gaussian/hermite.h>
-#include <quadLik/quadrature.h>
+#include <quadLik.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
-// [[Rcpp::plugins(cpp17)]]
 
 class squared final : public quadLik::integrand {
 public:
@@ -781,8 +766,8 @@ quadLik::expected_survival_term(
 
 ## Use the C++ headers in an R package
 
-Include `<RcppArmadillo.h>` before the core headers. Include
-`<quadLikR/rcpp-rule.h>` to pass an R list to `integrate_hermite_r_rule()`.
+With `<quadLik.h>`, you can pass an R list to `integrate_hermite_r_rule()`.
+If you include individual core headers, include `<RcppArmadillo.h>` first.
 
 Copy the C++ files you tried with `sourceCpp()` into the package's
 `src` directory. Keep the `Rcpp::export` attributes.
@@ -793,15 +778,12 @@ the package's existing entries.
 ```dcf
 Imports: Rcpp
 LinkingTo: quadLik, psqn, Rcpp, RcppArmadillo
-SystemRequirements: C++17
 ```
 
-Add the following settings to `src/Makevars` and to `src/Makevars.win` if
+Add the following line to `src/Makevars` and to `src/Makevars.win` if
 you use that file. Keep any existing compiler flags and libraries.
 
 ```make
-CXX_STD = CXX17
-PKG_CPPFLAGS = -DUSE_FC_LEN_T
 PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
 ```
 

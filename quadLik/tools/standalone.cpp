@@ -1,13 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include <quadLik/gaussian/transform.h>
-#include <quadLik/gaussian/derivative-check.h>
-#include <quadLik/gaussian/extended-derivative-check.h>
-#include <quadLik/gaussian/genz-keister-cache.h>
-#include <quadLik/gaussian/hermite-armadillo.h>
-#include <quadLik/gaussian/hermite-rule.h>
-#include <quadLik/integrand-expected-survival.h>
-#include <quadLik/integrand-mixed-mult-logit-term.h>
-#include <quadLik/integrand-weibull-term.h>
+#include <quadLik/core.h>
 #include <cmath>
 
 int main() {
