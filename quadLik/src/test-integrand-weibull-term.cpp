@@ -1,40 +1,29 @@
 #include <quadLik/integrand-weibull-term.h>
-#include <quadLik/gaussian/derivative-check.h>
+#include <quadLik/gaussian/extended-derivative-check.h>
+#include <quadLik/gaussian/hermite.h>
 #include <testthat.h>
 
 using namespace quadLik;
 
-namespace {
-arma::vec const times{0.6, 1.2};
-std::vector<double> const parameters{-0.2, 0.1, 1.3, 0.4, -0.5, 0.2, 0.3};
-std::vector<arma::vec> const events{{0, 0}, {0, 1}, {1, 0}, {1, 1}};
-
-mixed_weibull_term<true> model(double const *p, arma::vec const &event) {
-  return {times, event, p[2], arma::vec(p, 2), arma::mat(p + 3, 2, 2)};
-}
-}
-
 context("conditional Weibull likelihood") {
-  test_that("the Weibull likelihood has the correct parameter gradient") {
+  test_that("Weibull derivatives agree before and after integration for every censoring pattern") {
     simple_mem_stack<double> mem;
-    double const point[]{0.3, -0.7};
-    for(auto const &event : events) {
-      auto const term = model(parameters.data(), event);
-      std::vector<double> out(term.n_out());
-      term.eval(point, 1, out.data(), mem);
-      auto const gradient = numerical_jacobian(parameters, 1, [&](double const *p, double *value) {
-        *value = std::exp(model(p, event).log_integrand(point, mem));
-      });
-      CATCH_REQUIRE(out.size() == gradient.size() + 1);
-      for(size_t j = 0; j < gradient.size(); ++j)
-        expect_true(std::abs(gradient[j] - out[1+j]) < 1e-8);
+    arma::vec const times{0.6, 1.2};
+    // Two offsets, a common shape and the columns of Z.
+    std::vector<double> const parameters{-0.2, 0.1, 1.3, 0.4, -0.5, 0.2, 0.3};
+    auto const rule = gaussian::hermite_rule(16);
+    auto integrate_at = [&](integrand const &term) {
+      return integrate(rule, term, mem);
+    };
+    for(arma::vec const &event : std::vector<arma::vec>{{0, 0}, {0, 1}, {1, 0}, {1, 1}}) {
+      auto model = [&](std::vector<double> const &p) {
+        return mixed_weibull_term<true>(
+          times, event, p[2], arma::vec(p.data(), 2), arma::mat(p.data() + 3, 2, 2));
+      };
+      auto const result = gaussian::check_extended_derivatives(
+        model, integrate_at, gaussian::likelihood_outputs::value_gradient,
+        parameters, {{0., 0.}, {0.3, -0.7}}, mem, 1e-8, 0.);
+      expect_true(result.passed());
     }
-  }
-
-  test_that("the Weibull log likelihood has the correct gradient and Hessian") {
-    simple_mem_stack<double> mem;
-    for(auto const &event : events)
-      expect_true(gaussian::check_adaptive_derivatives(
-        model(parameters.data(), event), {{0., 0.}, {0.3, -0.7}}, mem).passed());
   }
 }
