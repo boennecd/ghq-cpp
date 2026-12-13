@@ -1,9 +1,18 @@
 # quadLik 0.1.0
 
+- Replace `mixed_probit_example()`, `mixed_mult_logit_n_probit_term()` and
+  `mixed_probit_term` with `mixed_weibull_example()`,
+  `mixed_mult_logit_n_weibull_term()` and `mixed_weibull_term`. Supply one
+  time, event indicator, log-scale offset and column of `Z` per observation.
+  The cluster shares a positive shape and one vector of random effects.
+  Use a matrix for `Z` even for one observation. Call `mixed_weibull_example_grad()`
+  for a list with `value`, `eta`, `shape` and `Z`. Recompile downstream C++ code.
+
 - Use `quadLik::gaussian::check_extended_derivatives()` to run the adaptive
   callback check and verify likelihood gradients and optional Hessians before
   and after integration at one parameter vector. The vignette
   checks several vectors and fits a Poisson intercept and time slope.
+
 - In R and C++, `hermite_rule()` returns standard normal nodes and
   probability weights that sum to one.
 
@@ -41,7 +50,7 @@
   together and reuses the output buffer.
 
 - Benchmark mixed-logit gradients at a fixed accuracy and compare the pointer
-  and Armadillo interfaces on the same mixed-probit integral in the vignette.
+  and Armadillo interfaces on the same conditional Weibull integral in the vignette.
 - Add checked Armadillo functions for existing quadrature problems. Derive from
   `arma_integrand` to define callbacks that take read-only Armadillo views and
   return their results.
@@ -57,4 +66,4 @@
 - Keep each scratch memory guard in a named variable. The guard cannot
   be copied. The compiler can warn if you discard it.
 - Remove the bivariate normal examples and the bundled Fortran routine.
-  Keep the standalone normal quantile implementation.
+  Remove the unused normal quantile implementation.

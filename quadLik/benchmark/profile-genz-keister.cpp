@@ -5,7 +5,7 @@
 #include <quadLik/gaussian/genz-keister.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
-#include <quadLik/integrand-probit-term.h>
+#include <quadLik/integrand-weibull-term.h>
 #include <chrono>
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]

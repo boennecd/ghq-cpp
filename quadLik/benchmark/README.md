@@ -12,7 +12,7 @@ Rscript --vanilla benchmark/matched-accuracy.R
 ```
 
 The main sweep runs fixed and adaptive tensor and Genz–Keister
-quadrature on mixed logit, probit, expected survival, the logit–probit
+quadrature on mixed logit, Weibull, expected survival, the logit–Weibull
 product, and the Poisson vignette. The first four cases use three and five
 random effects. Poisson uses three. Output is written to `benchmark/results/`.
 Pass another directory to both scripts to retain runs from different revisions.
@@ -48,9 +48,7 @@ with the intercept set to 0 and the slope set to 1.
 | Model | Tensor | Prepared Genz–Keister |
 | --- | ---: | ---: |
 | Mixed logit | 1,757.2 (7) | 206.9 (7) |
-| Probit | 127.6 (5) | 39.1 (6) |
 | Expected survival | 2,759.3 (9) | Target missed |
-| Logit × probit | 2,352.6 (7) | 271.6 (7) |
 | Poisson | 21.0 (7) | 9.1 (6) |
 
 ## Focused measurements

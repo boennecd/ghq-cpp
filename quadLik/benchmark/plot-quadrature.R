@@ -4,7 +4,7 @@ plot_quadrature <- function(result, out) {
          heights = c(1, 1, 1, 1, 1, 0.18))
   par(mar = c(3.6, 4.5, 2, 0.7), mgp = c(2.3, .7, 0))
   colors <- c("#176A89", "#53692C")
-  for (name in c("logit", "probit", "survival", "logit_probit", "poisson")) {
+  for (name in c("logit", "weibull", "survival", "logit_weibull", "poisson")) {
     poisson <- name == "poisson"
     panels <- if (poisson) c("value", "value including grid build") else c("value", "gradient")
     for (panel in panels) {

@@ -8,7 +8,7 @@ rows <- list()
 for (case in cases) {
   d <- nrow(x = case$Sigma)
   reference <- if (d == 3L) c(40L, 56L) else c(20L, 26L)
-  for (name in c("logit", "probit", "survival", "logit_probit")) {
+  for (name in c("logit", "weibull", "survival", "logit_weibull")) {
     data <- profile_integrand(name = name, eta = case$eta, Sigma = case$Sigma,
       categories = case$categories, coarse = reference[1L],
       fine = reference[2L], orders = seq_len(length.out = 12L), repeats = 31L)

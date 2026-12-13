@@ -18,11 +18,16 @@ for (workers in 1:2) {
 }
 
 # Time the full R call for a table and a cached rule near the cutoff.
-probit <- function(order) quadLik::mixed_probit_example(
-  s = 1, eta = 0.5, z = 2, order = order, use_armadillo = FALSE)
+weibull <- function(order) quadLik::mixed_weibull_example(
+  time = 0.8, event = FALSE, shape = 1.2, eta = -0.2, Z = matrix(data = 0.25), order = order, use_armadillo = FALSE)
+reference <- integrate(
+  f = function(u) pweibull(q = 0.8, shape = 1.2, scale = exp(x = -0.2 + 0.25 * u),
+                            lower.tail = FALSE) * dnorm(x = u),
+  lower = -10, upper = 10, rel.tol = 1e-13
+)$value
 for (n in 64:65) {
-  stopifnot(abs(x = probit(order = n) - pnorm(q = 0.5 / sqrt(x = 5))) < 1e-12)
+  stopifnot(abs(x = weibull(order = n) - reference) < 1e-12)
 }
-print(x = microbenchmark::microbenchmark(order64 = probit(order = 64L),
-                                         order65 = probit(order = 65L),
+print(x = microbenchmark::microbenchmark(order64 = weibull(order = 64L),
+                                         order65 = weibull(order = 65L),
                                          times = 1001L, unit = "us"))

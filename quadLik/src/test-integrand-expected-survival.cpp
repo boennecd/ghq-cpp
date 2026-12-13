@@ -1,6 +1,6 @@
 #include <testthat.h>
 #include <quadLik/gaussian/hermite.h>
-#include <quadLik/gaussian/transform.h>
+#include <quadLik/gaussian/derivative-check.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <iterator>
 
@@ -39,45 +39,15 @@ arma::mat const V
  */
 
 context("expected_survival_term works as expected") {
-  test_that("log_integrand, log_integrand_grad, and log_integrand_x works") {
-    /*
-     log_integrand <- \(x){
-     x <- crossprod(chol(V), x)
-     x <- M %*% x |> drop()
-     -sum(ws * exp(x + etas))
-     }
-     set.seed(1)
-     dput(point <- runif(n, -1))
-     dput(log_integrand(point))
-     dput(numDeriv::grad(log_integrand, point))
-     dput(numDeriv::hessian(log_integrand, point))
-     */
-    constexpr double point[]{-0.4689826737158, -0.25575220072642, 0.145706726703793, 0.816415579989552, -0.596636137925088},
-                   true_func{-1.10080075347693},
-                   true_gr[]{-0.197160146168177, 0.296478606049248, 0.342189520188315, 0.201433400716935, -0.220160150705414},
-                 true_hess[]{-0.0353126608783229, 0.053070744397719, 0.0613042167821518,  0.0361080494990776, -0.0394320292347374, 0.053070744397719, -0.0925309789513749,  -0.0854928729080763, -0.0416930675300463, 0.0592957212053608,  0.0613042167821518, -0.0854928729080763, -0.109878789901267,  -0.0692217454435289, 0.0684379040230279, 0.0361080494990776,  -0.0416930675300463, -0.0692217454435289, -0.0492986185590044,  0.0402866801416676, -0.0394320292347374, 0.0592957212053608,  0.0684379040230279, 0.0402866801416676, -0.0440320301326317};
-
+  test_that("the expected survival log integrand and its derivatives agree") {
     simple_mem_stack<double> mem;
     expected_survival_term surv_term(etas, ws, M);
     gaussian::rescale_problem prob(V, surv_term);
-
-    expect_true
-      (std::abs(prob.log_integrand(point, mem) - true_func) <
-        std::abs(true_func) * 1e-6);
-
-    constexpr double eps{1e-6};
-    double gr_val[n_vars];
-    expect_true
-      (std::abs(prob.log_integrand_grad(point, gr_val, mem) - true_func) <
-        std::abs(true_func) * eps);
-    for(size_t i = 0; i < n_vars; ++i)
-      expect_true(std::abs(gr_val[i] - true_gr[i]) < std::abs(true_gr[i]));
-
-    double hess_val[n_vars * n_vars];
-    prob.log_integrand_hess(point, hess_val, mem);
-    for(size_t i = 0; i < n_vars * n_vars; ++i)
-      expect_true
-        (std::abs(hess_val[i] - true_hess[i]) < std::abs(true_hess[i]));
+    std::vector<double> const point{-0.4689826737158, -0.25575220072642, 0.145706726703793, 0.816415579989552, -0.596636137925088};
+    // Independent R reference for the log integrand.
+    expect_true(std::abs(prob.log_integrand(point.data(), mem) - (-1.10080075347693)) < 1e-8);
+    expect_true(gaussian::check_adaptive_derivatives(
+      prob, {point, std::vector<double>(n_vars, 0.)}, mem, 0, {}, 1e-9, 1e-8).passed());
   }
 
   test_that("eval works and so does the gradient") {

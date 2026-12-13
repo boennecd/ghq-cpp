@@ -1,9 +1,10 @@
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/rcpp-rule.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
-#include <quadLik/integrand-probit-term.h>
+#include <quadLik/integrand-weibull-term.h>
 
 using namespace quadLik;
 
@@ -106,9 +107,13 @@ double expected_survival_term_to_R
 //' @param target_size Target batch size for integrand evaluations. Each
 //'   batch contains at least one full set of nodes.
 //' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
-//' @param s Positive scale of the probit term.
-//' @param eta_probit Scalar offset of the probit term.
-//' @param z Numeric vector of probit coefficients for the normal vector.
+//' @param time Vector of positive finite observation times.
+//' @param event Numeric vector with one indicator per time. Use 1 for an event and
+//'   0 for right censoring.
+//' @param shape Positive finite Weibull shape shared by all observations.
+//' @param eta_weibull Vector of Weibull log-scale offsets, one per time.
+//' @param Z Numeric matrix with one row per random effect and one column
+//'   per observation. Use a one-column matrix for one observation.
 //' @return A scalar approximation to the expectation.
 //'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
 //'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
@@ -167,23 +172,27 @@ Rcpp::NumericVector mixed_mult_logit_term_grad
   return out;
 }
 
-//' @details \code{mixed_mult_logit_n_probit_term()} multiplies the
-//'   integrand by the standard normal distribution function at
-//'   \eqn{(\eta_{\mathrm{probit}} + z^T u)/s}, where \eqn{u} is the
-//'   normal vector.
+//' @details \code{mixed_mult_logit_n_weibull_term()} multiplies the
+//'   logit integrand by the product of the conditional Weibull contributions.
+//'   Observation \eqn{i} has scale \eqn{\exp(\eta_{\mathrm{weibull},i} + Z_i^T u)},
+//'   where \eqn{Z_i} is column \eqn{i} of \code{Z}. Both models share
+//'   the same normal vector \eqn{u}.
 //' @rdname mixed_mult_logit_term
 //' @export
 // [[Rcpp::export(rng = false)]]
-double mixed_mult_logit_n_probit_term
+double mixed_mult_logit_n_weibull_term
   (arma::mat const &eta,
-   arma::uvec const &which_category, double const s, double const eta_probit,
-   arma::mat const &Sigma, arma::vec const &z, SEXP order,
+   arma::uvec const &which_category, arma::vec const &time, SEXP event,
+   double const shape, arma::vec const &eta_weibull,
+   arma::mat const &Sigma, arma::mat const &Z, SEXP order,
    size_t const target_size = 128, bool const use_adaptive = true){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit(eta, which_category);
-  mixed_probit_term<false> probit(s, eta_probit, z);
-  integrands::likelihood_product prob_comb({&logit, &probit});
+  if(!Rf_isNumeric(event) && TYPEOF(event) != LGLSXP)
+    Rcpp::stop("Supply numeric or logical event indicators");
+  mixed_weibull_term<false> weibull(time, Rcpp::as<arma::vec>(event), shape, eta_weibull, Z);
+  integrands::likelihood_product prob_comb({&logit, &weibull});
   gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
 
   auto const rule = gaussian::hermite_order_from_r(order);
