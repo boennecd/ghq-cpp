@@ -10,8 +10,12 @@
 
 - Use `quadLik::gaussian::check_extended_derivatives()` to run the adaptive
   callback check and verify likelihood gradients and optional Hessians before
-  and after integration at one parameter vector. The vignette
-  checks several vectors and fits a Poisson intercept and time slope.
+  and after integration at one parameter vector. The vignette checks
+  several vectors.
+- Use `quadLik::log_likelihood()` in C++ to transform an integrated likelihood
+  and its derivatives to the log scale. Use `quadLik::add_log_likelihood()`
+  to accumulate contributions from independent clusters.
+  The Poisson vignette uses `nlminb()` to fit the intercept and slope for `x`.
 
 - In R and C++, `hermite_rule()` returns standard normal nodes and
   probability weights that sum to one.

@@ -4,6 +4,7 @@
 
 #include <quadLik/quadrature.h>
 #include <quadLik/quadrature-armadillo.h>
+#include <quadLik/likelihood.h>
 
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/gaussian/hermite.h>
