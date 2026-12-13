@@ -1,3 +1,4 @@
+#include <quadLik/likelihood.h>
 #include <quadLik/gaussian/extended-derivative-check.h>
 #include <quadLik/gaussian/genz-keister.h>
 #include <quadLik/gaussian/transform.h>
@@ -63,6 +64,23 @@ context("Integrated likelihood derivatives") {
   using namespace quadLik;
   using layout = gaussian::likelihood_outputs;
   using source = gaussian::derivative_check_reference;
+
+  test_that("the log of the integral includes variation across quadrature points") {
+    // For X ~ N(0, 1), log E[exp(t X)] = t^2 / 2, whereas E[t X] = 0.
+    simple_mem_stack<double> mem;
+    auto const grid = gaussian::make_genz_keister_grid(1, 16);
+    std::vector<double> const theta{.4};
+    exponential_term term(theta, true, false);
+    auto check = [&](integrand const &problem){
+      auto const result = quadLik::log_likelihood(grid, problem, mem, 1);
+      expect_true(std::abs(result[0] - .08) < 1e-12);
+      expect_true(std::abs(result[1] - .4) < 1e-12);
+      expect_true(std::abs(result[2] - 1.) < 1e-12);
+    };
+    check(term);
+    gaussian::adaptive_problem adapted(term, mem);
+    check(adapted);
+  }
 
   test_that("the extended check covers each layout, parameter point and rule") {
     auto const grid = gaussian::make_genz_keister_grid(1, 16);

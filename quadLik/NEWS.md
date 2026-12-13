@@ -4,8 +4,9 @@
   callback check and verify likelihood gradients and optional Hessians before
   and after integration at one parameter vector. The vignette checks
   several vectors.
-- Use `negative_log_likelihood()` in R to convert the integrated likelihood
-  and its derivatives to the negative log-likelihood and its derivatives.
+- Use `quadLik::log_likelihood()` in C++ to transform an integrated likelihood
+  and its derivatives to the log scale. Use `quadLik::add_log_likelihood()`
+  to accumulate contributions from independent clusters.
   The Poisson vignette uses `nlminb()` to fit the intercept and slope for `x`.
 - In R and C++, `hermite_rule()` returns standard normal nodes and
   probability weights that sum to one.

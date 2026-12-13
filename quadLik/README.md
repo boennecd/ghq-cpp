@@ -66,6 +66,7 @@ package build tools for your platform.
 #define USE_FC_LEN_T
 #endif
 
+#include <quadLik/likelihood.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/quadrature-armadillo.h>
 #include <quadLik/gaussian/hermite.h>
@@ -166,10 +167,13 @@ std::vector<double> integrate_cluster(const quadLik::integrand &cluster,
 std::vector<double> poisson_likelihood(
     const arma::vec &beta, const arma::vec &y,
     const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma,
-    int k, bool nested, bool adaptive, bool derivatives) {
+    int k, bool nested, bool adaptive, bool derivatives, bool log_scale) {
   quadLik::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(beta, y, X, Z, derivatives);
-  return integrate_cluster(cluster, Sigma, k, nested, adaptive, workspace);
+  auto result = integrate_cluster(cluster, Sigma, k, nested, adaptive, workspace);
+  if (log_scale)
+    quadLik::log_likelihood(result.data(), result.size(), beta.n_elem);
+  return result;
 }
 
 // [[Rcpp::export(rng = false)]]
@@ -249,7 +253,8 @@ estimate. Check convergence before taking its logarithm.
 ``` r
 cluster_likelihood <- function(k, adaptive, nested = FALSE) {
   poisson_likelihood(beta = beta0, y = y, X = X, Z = Z, Sigma = Sigma,
-                     k = k, nested = nested, adaptive = adaptive, derivatives = FALSE)
+                     k = k, nested = nested, adaptive = adaptive,
+                     derivatives = FALSE, log_scale = FALSE)
 }
 data.frame(
   grid = rep(x = c("Tensor", "Genz–Keister"), each = 2L),
@@ -337,27 +342,28 @@ value and gradient.
 
 ## Fit the intercept and slope
 
-Use `quadLik::negative_log_likelihood()` to convert the integrated
-likelihood and its derivatives to the scale that `nlminb()` minimizes.
-Pass the number of coefficients so the function can identify the
-gradient and Hessian. For the objective alone, skip the derivative
-calculations.
+With `log_scale = TRUE`, the C++ function calls
+`quadLik::log_likelihood()` after integration. It replaces the
+likelihood and its derivatives in place. For two coefficients, entry 1
+is the log-likelihood, entries 2 and 3 are the score and entries 4
+through 7 are the Hessian in column-major order. Negate the result
+because `nlminb()` minimizes its objective.
 
 ``` r
 nll <- function(beta, derivatives) {
-  z <- poisson_likelihood(beta = beta, y = y, X = X, Z = Z, Sigma = Sigma,
-                          k = 20L, nested = FALSE, adaptive = TRUE,
-                          derivatives = derivatives)
-  quadLik::negative_log_likelihood(likelihood = z, npar = length(x = beta))
+  -poisson_likelihood(beta = beta, y = y, X = X, Z = Z, Sigma = Sigma,
+                      k = 20L, nested = FALSE, adaptive = TRUE,
+                      derivatives = derivatives, log_scale = TRUE)
 }
+gradient <- function(beta) nll(beta = beta, derivatives = TRUE)[2:3]
 fit <- stats::nlminb(
   start = beta0,
-  objective = function(beta) nll(beta = beta, derivatives = FALSE)$value,
-  gradient = function(beta) nll(beta = beta, derivatives = TRUE)$gradient,
-  hessian = function(beta) nll(beta = beta, derivatives = TRUE)$hessian
+  objective = function(beta) nll(beta = beta, derivatives = FALSE),
+  gradient = gradient,
+  hessian = function(beta) matrix(data = nll(beta = beta, derivatives = TRUE)[4:7],
+                                  nrow = 2L)
 )
-stopifnot(fit$convergence == 0L,
-          max(abs(x = nll(beta = fit$par, derivatives = TRUE)$gradient)) < 1e-5)
+stopifnot(fit$convergence == 0L, max(abs(x = gradient(beta = fit$par))) < 1e-5)
 fit[c("par", "iterations", "evaluations", "message")]
 ```
 
@@ -374,6 +380,27 @@ fit[c("par", "iterations", "evaluations", "message")]
     ##
     ## $message
     ## [1] "relative convergence (4)"
+
+If you have a rule and a problem, use
+`quadLik::log_likelihood(rule, problem, workspace, p)` to integrate and
+transform the result in one call. Here `p` is the number of
+coefficients. The adaptive callback `log_integrand()` evaluates the log
+of the integrand at one point. The log-likelihood is the log of the
+integral.
+
+For independent clusters, start with a zeroed buffer and add each
+cluster’s contribution on the log scale. Use the same output layout for
+every cluster. You can omit the Hessian or both derivatives.
+
+``` cpp
+std::vector<double> total(n_out, 0.);
+for (const auto &cluster : clusters) {
+  if (cluster.n_out() != n_out)
+    throw std::invalid_argument("Inconsistent cluster output dimensions");
+  auto raw = integrate_cluster(cluster, Sigma, k, nested, adaptive, workspace);
+  quadLik::add_log_likelihood(total.data(), raw.data(), n_out, p);
+}
+```
 
 ## Compare runtime and error
 
