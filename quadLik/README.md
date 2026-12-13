@@ -10,6 +10,24 @@ or adaptive Gauss–Hermite quadrature. Define your own integrand in C++,
 choose a tensor or Genz–Keister sparse grid, and check the approximation
 against a reference.
 
+## License and standalone C++ use
+
+The [C++ core](inst/include/quadLik/LICENSE) in `inst/include/quadLik/`
+uses Apache License 2.0. The R package, including the R API and the
+adapters in `inst/include/quadLikR/`, uses GPL version 3 or later. Each
+dependency retains its own license.
+
+To use the core without R, install standalone Armadillo and BLAS. Set
+`PSQN_INCLUDE` to the `inst/include` directory of the psqn 0.3.2 source
+tree. Leave `PSQN_W_LAPACK` undefined. From the `quadLik` directory in a
+repository checkout, compile and run the [standalone
+example](tools/standalone.cpp).
+
+``` sh
+g++ -std=c++17 -Iinst/include -I"$PSQN_INCLUDE" tools/standalone.cpp -larmadillo -lblas -o standalone
+./standalone
+```
+
 ## Install
 
 Install the development version from GitHub with `remotes`.
@@ -66,6 +84,7 @@ package build tools for your platform.
 #define USE_FC_LEN_T
 #endif
 
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/quadrature-armadillo.h>
 #include <quadLik/gaussian/hermite.h>
@@ -480,6 +499,7 @@ derivatives in column order of the offset matrix.
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T
 #endif
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/gaussian/genz-keister-cache.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
@@ -665,6 +685,7 @@ one row per point and one column per variable. Write one column of
 outputs per quantity you want to integrate.
 
 ``` cpp
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/quadrature.h>
 
@@ -779,6 +800,10 @@ quadLik::expected_survival_term(
     ## [1] 0.3678794
 
 ## Use the C++ headers in an R package
+
+Include `<RcppArmadillo.h>` before the core headers. Include
+`<quadLikR/rcpp-rule.h>` to pass an R list to
+`integrate_hermite_r_rule()`.
 
 Copy the C++ files you tried with `sourceCpp()` into the package’s `src`
 directory. Keep the `Rcpp::export` attributes.

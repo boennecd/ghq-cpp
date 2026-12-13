@@ -1,3 +1,4 @@
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/derivative-check.h>
 #include <testthat.h>
 

@@ -1,3 +1,4 @@
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>

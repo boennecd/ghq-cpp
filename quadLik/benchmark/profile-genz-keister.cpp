@@ -1,6 +1,7 @@
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T
 #endif
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/genz-keister.h>
 #include <quadLik/integrand-expected-survival.h>

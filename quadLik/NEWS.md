@@ -67,3 +67,8 @@
   be copied. The compiler can warn if you discard it.
 - Remove the bivariate normal examples and the bundled Fortran routine.
   Remove the unused normal quantile implementation.
+
+- Use the C++ headers in `inst/include/quadLik/` under Apache-2.0.
+  The R package and R adapters remain under GPL-3.0-or-later.
+  In R code written in C++, include `<RcppArmadillo.h>` first. Change
+  `<quadLik/gaussian/rcpp-rule.h>` to `<quadLikR/rcpp-rule.h>`.
