@@ -4,16 +4,18 @@ profile_poisson_case <- function() {
   fixture <- poisson_fixture()
   wrapper <- '
 // [[Rcpp::export(rng = false)]]
-Rcpp::DataFrame profile_poisson(arma::vec y, arma::vec eta, arma::mat Z, arma::mat Sigma,
+Rcpp::DataFrame profile_poisson(arma::vec beta, arma::vec y, arma::mat X,
+                                arma::mat Z, arma::mat Sigma,
                                 int coarse, int fine,
                                 Rcpp::IntegerVector orders, int repeats) {
-  poisson_cluster cluster(y, eta, Z);
+  poisson_cluster cluster(beta, y, X, Z, false);
   quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
   return quadrature_benchmark::profile(problem, coarse, fine, orders, repeats);
 }'
   header <- normalizePath(path = "benchmark/profile-engine.h")
   Rcpp::sourceCpp(code = paste(fixture$model, sprintf('#include "%s"', header), wrapper, sep = "\n"), env = environment())
-  data <- profile_poisson(y = fixture$y, eta = fixture$eta, Z = fixture$Z, Sigma = fixture$Sigma,
+  data <- profile_poisson(beta = fixture$beta, y = fixture$y, X = fixture$X,
+    Z = fixture$Z, Sigma = fixture$Sigma,
     coarse = 64L, fine = 80L,
     orders = seq_len(length.out = 16L), repeats = 101L)
   stats <- aggregate(x = data[c("us", "points", "value_error", "value_ref_gap")],

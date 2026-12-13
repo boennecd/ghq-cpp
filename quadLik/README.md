@@ -45,10 +45,10 @@ results by value.
 
 Consider four Poisson counts in one cluster. Given
 $u \sim N(0, \Sigma)$, the counts are independent with means
-$\mu_i = \exp(\eta_i + x_i^\top \beta + z_i^\top u)$. Each row of $X$
-and $Z$ corresponds to one count. The offsets $\eta$ and covariance
-$\Sigma$ are known. We estimate the coefficients $\beta$ by integrating
-the conditional likelihood over $u$.
+$\mu_i = \exp(x_i^\top \beta + z_i^\top u)$. Each row of $X$ and $Z$
+corresponds to one count. The covariance $\Sigma$ is known. We estimate
+the coefficients $\beta$ by integrating the conditional likelihood over
+$u$.
 
 At each node, let $f$ be the conditional likelihood and
 $s = X^\top(y - \mu)$. The gradient of $f$ is $fs$ and its Hessian is
@@ -83,12 +83,12 @@ class poisson_cluster final : public quadLik::arma_integrand {
   const bool derivatives;
 
 public:
-  poisson_cluster(const arma::vec &beta, const arma::vec &y, const arma::vec &eta,
+  poisson_cluster(const arma::vec &beta, const arma::vec &y,
                   const arma::mat &X, const arma::mat &Z, bool derivatives)
-    : y(y), fixed(eta + X * beta), X(X), Z(Z),
+    : y(y), fixed(X * beta), X(X), Z(Z),
       log_factorial(arma::accu(arma::lgamma(y + 1))), derivatives(derivatives) {
     if (y.is_empty() || X.n_cols == 0 || fixed.n_elem != y.n_elem || Z.n_rows != y.n_elem)
-      throw std::invalid_argument("Supply one offset and design row per count");
+      throw std::invalid_argument("Supply one row in X and Z per count");
   }
 
   std::size_t n_vars() const override { return Z.n_cols; }
@@ -164,20 +164,20 @@ std::vector<double> integrate_cluster(const quadLik::integrand &cluster,
 
 // [[Rcpp::export(rng = false)]]
 std::vector<double> poisson_likelihood(
-    const arma::vec &beta, const arma::vec &y, const arma::vec &eta,
+    const arma::vec &beta, const arma::vec &y,
     const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma,
     int k, bool nested, bool adaptive, bool derivatives) {
   quadLik::simple_mem_stack<double> workspace;
-  const poisson_cluster cluster(beta, y, eta, X, Z, derivatives);
+  const poisson_cluster cluster(beta, y, X, Z, derivatives);
   return integrate_cluster(cluster, Sigma, k, nested, adaptive, workspace);
 }
 
 // [[Rcpp::export(rng = false)]]
 bool check_poisson_derivatives(
-    const arma::vec &beta, const arma::vec &y, const arma::vec &eta,
+    const arma::vec &beta, const arma::vec &y,
     const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma) {
   quadLik::simple_mem_stack<double> workspace;
-  const poisson_cluster cluster(beta, y, eta, X, Z, false);
+  const poisson_cluster cluster(beta, y, X, Z, false);
   const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
   const auto result = quadLik::gaussian::check_adaptive_derivatives(
     problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
@@ -186,13 +186,13 @@ bool check_poisson_derivatives(
 
 // [[Rcpp::export(rng = false)]]
 bool check_likelihood(
-    const std::vector<double> &beta, const arma::vec &y, const arma::vec &eta,
+    const std::vector<double> &beta, const arma::vec &y,
     const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma,
     int k, bool adaptive) {
   using namespace quadLik::gaussian;
   quadLik::simple_mem_stack<double> workspace;
   auto make_problem = [&](const std::vector<double> &par) {
-    return poisson_cluster(arma::vec(par), y, eta, X, Z, true);
+    return poisson_cluster(arma::vec(par), y, X, Z, true);
   };
   auto integrate_at = [&](const quadLik::integrand &cluster) {
     return integrate_cluster(cluster, Sigma, k, false, adaptive, workspace);
@@ -223,7 +223,6 @@ beta0 <- c(intercept = 0, time = 0)
 Sigma <- matrix(data = c(0.7, 0.16, -0.1,
                          0.16, 0.6, 0.09,
                          -0.1, 0.09, 0.45), nrow = 3)
-eta <- log(x = c(0.9, 1, 1.1, 1)) - rowSums(x = (Z %*% Sigma) * Z) / 2
 ```
 
 `quadLik::gaussian::rescale_problem` applies the covariance.
@@ -246,7 +245,7 @@ estimate. Check convergence before taking its logarithm.
 
 ``` r
 cluster_likelihood <- function(k, adaptive, nested = FALSE) {
-  poisson_likelihood(beta = beta0, y = y, eta = eta, X = X, Z = Z, Sigma = Sigma,
+  poisson_likelihood(beta = beta0, y = y, X = X, Z = Z, Sigma = Sigma,
                      k = k, nested = nested, adaptive = adaptive, derivatives = FALSE)
 }
 data.frame(
@@ -260,10 +259,10 @@ data.frame(
 ```
 
     ##           grid adaptive  likelihood
-    ## 1       Tensor    FALSE 0.003919389
-    ## 2       Tensor     TRUE 0.003904998
-    ## 3 Genz–Keister    FALSE 0.003935338
-    ## 4 Genz–Keister     TRUE 0.003905705
+    ## 1       Tensor    FALSE 0.002984976
+    ## 2       Tensor     TRUE 0.003004912
+    ## 3 Genz–Keister    FALSE 0.002950951
+    ## 4 Genz–Keister     TRUE 0.003005551
 
 To evaluate the integrand at specific points, use
 `quadLik::eval(problem, points, workspace)`. The checked functions raise
@@ -279,7 +278,7 @@ points in the standardized random-effect coordinates. At each point, the
 selected integrand output must be positive and finite.
 
 ``` r
-check_poisson_derivatives(beta = beta0, y = y, eta = eta, X = X, Z = Z, Sigma = Sigma)
+check_poisson_derivatives(beta = beta0, y = y, X = X, Z = Z, Sigma = Sigma)
 ```
 
     ## [1] TRUE
@@ -303,7 +302,7 @@ trial <- list(start = beta0, positive_slope = c(-0.2, 0.1),
               negative_slope = c(0.1, -0.2))
 check_rule <- function(adaptive) {
   vapply(X = trial, FUN = function(beta) {
-    check_likelihood(beta = beta, y = y, eta = eta, X = X, Z = Z, Sigma = Sigma,
+    check_likelihood(beta = beta, y = y, X = X, Z = Z, Sigma = Sigma,
                      k = 20L, adaptive = adaptive)
   }, FUN.VALUE = logical(length = 1L))
 }
@@ -324,7 +323,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 1.151
+    ## [1] 1.472
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -343,7 +342,7 @@ $(g/L)(g/L)^\top - H/L$.
 
 ``` r
 likelihood <- function(beta, derivatives) {
-  poisson_likelihood(beta = beta, y = y, eta = eta, X = X, Z = Z, Sigma = Sigma,
+  poisson_likelihood(beta = beta, y = y, X = X, Z = Z, Sigma = Sigma,
                      k = 20L, nested = FALSE, adaptive = TRUE, derivatives = derivatives)
 }
 negative_log_likelihood <- function(beta) {
@@ -365,8 +364,8 @@ fit[c("par", "iterations", "evaluations", "message")]
 ```
 
     ## $par
-    ## intercept      time
-    ## 0.2767752 0.3368974
+    ##  intercept       time
+    ## -0.2910025  0.1234359
     ##
     ## $iterations
     ## [1] 3
@@ -405,7 +404,8 @@ set.seed(317)
 L <- chol(Sigma)
 batch_means <- replicate(100L, {
   u <- matrix(rnorm(20000L * ncol(Z)), ncol = ncol(Z)) %*% L
-  lambda <- exp(sweep(u %*% t(Z), 2L, eta, "+"))
+  lambda <- exp(x = sweep(x = u %*% t(x = Z), MARGIN = 2L,
+                          STATS = drop(x = X %*% beta0), FUN = "+"))
   log_prob <- vapply(seq_along(y), function(j)
     dpois(y[j], lambda[, j], log = TRUE), numeric(nrow(u)))
   mean(exp(rowSums(log_prob)))
@@ -417,7 +417,7 @@ data.frame(reference, refinement_gap = abs(reference - reference_check),
 ```
 
     ##     reference refinement_gap monte_carlo        mc_se difference_in_se
-    ## 1 0.003905018   2.558717e-17 0.003903462 3.130707e-06       -0.4970456
+    ## 1 0.003004931   1.647987e-17 0.003009269 2.618413e-06         1.656577
 
 The two million independent draws check the scale of the reference. The
 Monte Carlo uncertainty exceeds the differences between the most
@@ -453,8 +453,8 @@ results <- Map(f = measure_setting, grid = settings$grid, adaptive = settings$ad
 
 The plot uses selected levels. The signed sparse-grid error can rise on
 refinement. On this cluster, adaptive Genz–Keister has absolute
-likelihood error about $2.7 \times 10^{-8}$ at level 6 and
-$6.9 \times 10^{-7}$ at level 8. A separate benchmark checks every level
+likelihood error about $2.3 \times 10^{-7}$ at level 6 and
+$6.2 \times 10^{-7}$ at level 8. A separate benchmark checks every level
 from 1 through 16 against a finer tensor reference. At level 8 the
 sparse rule uses 381 points. The tensor rule uses 512. Reusing the
 sparse grid reduces runtime, but gives the same estimate. For absolute
