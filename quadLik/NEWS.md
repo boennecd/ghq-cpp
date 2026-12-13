@@ -3,7 +3,7 @@
 - The R integration functions now require `order`. Replace the `nodes` and
   `weights` arguments with the number of nodes per dimension. Use
   `hermite_rule(order = 16L)` to inspect a rule in R.
-- In C++, use `gaussian::hermite_rule(order)`. Orders 1 through 64 use
+- In C++, pass `gaussian::hermite{order}` to `integrate()`. Orders 1 through 64 use
   tables. Larger orders share a cached rule.
 
 - The package is now `quadLik`. Change `ghqCpp` to `quadLik` in R calls,
@@ -11,17 +11,21 @@
   Recompile downstream packages after updating their sources.
 - Include `<quadLik/quadrature.h>` or `<quadLik/quadrature-armadillo.h>`
   in place of `ghq.h` or `ghq-armadillo.h`. Use `integrand` for
-  `ghq_problem`, `integrate()` for `ghq()`, and `quadLik::gaussian::hermite_rule_view` for
+  `ghq_problem`, `integrate()` for `ghq()`, and `quadLik::gaussian::hermite{order}` for
   `ghq_data`. Use `quadLik::gaussian::check_adaptive_derivatives()` for `check_adaptive_ghq()`.
 
 - Replace `arma_problem` with `arma_integrand` and `combined_problem` with
   `quadLik::integrands::likelihood_product`. Fixed rules require only
   `n_vars()`, `n_out()`, and `eval()`. Log derivatives remain optional.
 - Include Gaussian rule and transformation headers from `<quadLik/gaussian/>`.
-  For raw Hermite nodes and weights, use `gaussian::integrate_hermite()`
-  with Armadillo vectors or `gaussian::integrate_hermite_r_rule()` with an R list.
-- Use `quadLik::gaussian::genz_keister(dimension, level)` for a reusable nested normal-weight
-  quadrature rule. Choose levels 1 through 16 for fixed or adaptive integration.
+  Pass an order to `gaussian::integrate_hermite()` or `list(order = n)` to
+  `gaussian::integrate_hermite_r_rule()`. These interfaces replace the raw
+  node and weight inputs.
+- Pass `gaussian::genz_keister{level}` to build a temporary grid or
+  `gaussian::genz_keister_cached{level}` to use the shared cache.
+  Both infer the dimension from the integrand. To prepare a reusable grid,
+  replace `genz_keister(dimension, level)` with
+  `make_genz_keister_grid(dimension, level)` in `quadLik::gaussian`.
 - Preparing a Genz–Keister grid now writes sign variants in batches and computes
   only the final weight needed at each leaf.
 - Use `quadLik::gaussian::cached_genz_keister()` to share prepared grids across workers. Call

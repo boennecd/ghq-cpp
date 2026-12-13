@@ -74,7 +74,6 @@ context("mixed_probit_term works as expected") {
   test_that("eval works and so does the gradient") {
     /*
      # we use that there is a very simple alternative form
-     gl <- quadLik::hermite_rule(order = 15L)
      dput(pnorm(eta / s, sd = sqrt(1 + z %*% Sigma %*% z / s / s)))
      f <- \(x){
      eta <- get_n_remove(x, 1)

@@ -5,19 +5,16 @@ profile_poisson_case <- function() {
   wrapper <- '
 // [[Rcpp::export(rng = false)]]
 Rcpp::DataFrame profile_poisson(arma::vec y, arma::vec eta, arma::mat Z, arma::mat Sigma,
-                                Rcpp::List levels, Rcpp::List coarse, Rcpp::List fine,
+                                int coarse, int fine,
                                 Rcpp::IntegerVector orders, int repeats) {
   poisson_cluster cluster(y, eta, Z);
   quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
-  std::vector<quadLik::gaussian::hermite_rule_view> rules;
-  for(SEXP entry : levels) rules.push_back(quadrature_benchmark::view(Rcpp::List(entry)));
-  return quadrature_benchmark::profile(problem, rules, quadrature_benchmark::view(coarse), quadrature_benchmark::view(fine), orders, repeats);
+  return quadrature_benchmark::profile(problem, coarse, fine, orders, repeats);
 }'
   header <- normalizePath(path = "benchmark/profile-engine.h")
   Rcpp::sourceCpp(code = paste(fixture$model, sprintf('#include "%s"', header), wrapper, sep = "\n"), env = environment())
-  rules <- lapply(X = seq_len(length.out = 16L), FUN = quadLik::hermite_rule)
-  data <- profile_poisson(y = fixture$y, eta = fixture$eta, Z = fixture$Z, Sigma = fixture$Sigma, levels = rules,
-    coarse = quadLik::hermite_rule(order = 64L), fine = quadLik::hermite_rule(order = 80L),
+  data <- profile_poisson(y = fixture$y, eta = fixture$eta, Z = fixture$Z, Sigma = fixture$Sigma,
+    coarse = 64L, fine = 80L,
     orders = seq_len(length.out = 16L), repeats = 101L)
   stats <- aggregate(x = data[c("us", "points", "value_error", "value_ref_gap")],
                      by = data[c("level", "stage")], FUN = median)

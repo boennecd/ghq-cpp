@@ -125,7 +125,6 @@ context("Likelihood products and Gaussian transformations") {
      dput(3 * sd(brute_ests) / sqrt(length(brute_ests)))
      dput(mean(brute_ests))
 
-     gl <- quadLik::hermite_rule(order = 15L)
 
      fn <- \(x){
      e <- x[seq_along(eta)] |> matrix(nrow = NROW(eta))
@@ -138,7 +137,7 @@ context("Likelihood products and Gaussian transformations") {
 
      quadLik::mixed_mult_logit_term(
      eta = e + m, Sigma = S, which_category = which_cat - 1L,
-     weights = gl$w, nodes = gl$x)
+     order = 15L)
      }
      num_grad <- numDeriv::grad(fn, c(eta, m, Sigma[upper.tri(Sigma, TRUE)]),
      method.args = list(r = 6, eps = 1e-1))

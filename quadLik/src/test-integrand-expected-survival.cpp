@@ -90,7 +90,6 @@ context("expected_survival_term works as expected") {
      dput(3 * sd(brute_ests) / sqrt(length(brute_ests)))
      dput(mean(brute_ests))
 
-     gl <- quadLik::hermite_rule(order = 6L)
 
      fn <- \(x){
      e <- x[seq_along(etas)]
@@ -103,7 +102,7 @@ context("expected_survival_term works as expected") {
 
      quadLik::expected_survival_term(
      eta = e, ws = ws, M = M, Sigma = S,
-     weights = gl$w, nodes = gl$x)
+     order = 6L)
      }
      num_grad <- numDeriv::grad(fn, c(etas, M, V[upper.tri(V, TRUE)]))
 

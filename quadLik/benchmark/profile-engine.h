@@ -17,18 +17,12 @@ void observe(void const *x, void const *w) {
   asm volatile("" : : "g"(x), "g"(w) : "memory");
 }
 
-gaussian::hermite_rule_view view(Rcpp::List rule) {
-  SEXP x = rule["x"], w = rule["w"];
-  if(TYPEOF(x) != REALSXP || TYPEOF(w) != REALSXP || XLENGTH(x) != XLENGTH(w))
-    Rcpp::stop("Expected equal-length double vectors");
-  return {REAL(x), REAL(w), static_cast<size_t>(XLENGTH(x))};
-}
-
-Rcpp::DataFrame profile(integrand const &model, std::vector<gaussian::hermite_rule_view> const &levels,
-                        gaussian::hermite_rule_view coarse, gaussian::hermite_rule_view fine, Rcpp::IntegerVector orders, int repeats) {
+Rcpp::DataFrame profile(integrand const &model, int coarse, int fine,
+                        Rcpp::IntegerVector orders, int repeats) {
   simple_mem_stack<double> mem;
   gaussian::adaptive_problem adapted(model, mem);
-  auto const reference = integrate(fine, adapted, mem), check = integrate(coarse, adapted, mem);
+  auto const reference = integrate(gaussian::hermite{fine}, adapted, mem);
+  auto const check = integrate(gaussian::hermite{coarse}, adapted, mem);
   auto error = [&](std::vector<double> const &value, size_t begin, size_t end) {
     double largest = 0;
     for(size_t j = begin; j < end; ++j) {
@@ -41,9 +35,9 @@ Rcpp::DataFrame profile(integrand const &model, std::vector<gaussian::hermite_ru
   std::vector<std::string> stage;
   std::vector<double> us, points, valerr, graderr;
   for(int k : orders) {
-    if(k < 1 || static_cast<size_t>(k) > levels.size()) Rcpp::stop("Invalid benchmark level");
-    auto tensor = levels[k - 1];
-    auto nested = gaussian::genz_keister(model.n_vars(), k);
+    if(k < 1 || k > 16) Rcpp::stop("Invalid benchmark level");
+    auto tensor = gaussian::hermite_rule(k);
+    auto nested = gaussian::make_genz_keister_grid(model.n_vars(), k);
     auto const fixed_check = integrate(nested, model, mem);
     auto const adapted_check = integrate(nested, adapted, mem);
     gaussian::cached_genz_keister(model.n_vars(), k);
@@ -65,10 +59,11 @@ Rcpp::DataFrame profile(integrand const &model, std::vector<gaussian::hermite_ru
         switch(stage_id) {
           case 0: { gaussian::adaptive_problem fit(model, mem); observe(&fit, &fit); break; }
           case 1:
-            gaussian::detail::visit_tensor_batches(tensor, model.n_vars(), model.n_out(), mem, default_batch_size,
+            gaussian::detail::visit_tensor_batches(
+              {tensor.nodes, tensor.weights, tensor.n_nodes}, model.n_vars(), model.n_out(), mem, default_batch_size,
               [](double const *x, double const *w, size_t, double *) { observe(x, w); });
             break;
-          case 2: { auto g = gaussian::genz_keister(model.n_vars(), k); observe(&g, &g); break; }
+          case 2: { auto g = gaussian::make_genz_keister_grid(model.n_vars(), k); observe(&g, &g); break; }
           case 3: result = integrate(tensor, model, mem); break;
           case 4: result = integrate(tensor, adapted, mem); break;
           case 5: result = integrate(nested, model, mem); break;
@@ -77,7 +72,7 @@ Rcpp::DataFrame profile(integrand const &model, std::vector<gaussian::hermite_ru
           case 8: { gaussian::adaptive_problem fit(model, mem); result = integrate(nested, fit, mem); break; }
           case 9: {
             gaussian::adaptive_problem fit(model, mem);
-            result = integrate(gaussian::genz_keister(model.n_vars(), k), fit, mem);
+            result = integrate(gaussian::make_genz_keister_grid(model.n_vars(), k), fit, mem);
             break;
           }
           case 10: case 11: {
@@ -89,7 +84,7 @@ Rcpp::DataFrame profile(integrand const &model, std::vector<gaussian::hermite_ru
             result = integrate(*gaussian::cached_genz_keister(model.n_vars(), k), model, mem);
             break;
           case 14:
-            result = integrate(gaussian::genz_keister(model.n_vars(), k), model, mem);
+            result = integrate(gaussian::make_genz_keister_grid(model.n_vars(), k), model, mem);
             break;
         }
         double const time = elapsed(start);

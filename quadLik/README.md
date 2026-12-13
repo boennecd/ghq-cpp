@@ -21,18 +21,19 @@ install.packages(pkgs = "microbenchmark")
 
 ## Choose the integration measure
 
-Derive from `quadLik::integrand` or `quadLik::arma_integrand`.
-The callback evaluates the function at the supplied points. The rule defines
+Derive from `quadLik::integrand` or `quadLik::arma_integrand`. The
+callback evaluates the function at the supplied points. The rule defines
 the domain and the weights. Pass the rule to `quadLik::integrate()`.
 
 For a Gaussian expectation, use a rule from `quadLik::gaussian`. That
 namespace also provides covariance transformations and mode adaptation.
-A downstream rule for another measure can define `integrate_rule(out, rule,
-problem, workspace)` in its own C++ namespace and use the same integrand.
+A downstream rule for another measure can define
+`integrate_rule(out, rule, problem, workspace)` in its own C++ namespace
+and use the same integrand.
 
-Use `quadLik::integrands::likelihood_product` to multiply likelihood factors.
-For parameter derivatives, each factor must be strictly positive. Supply its
-value first, followed by its derivatives.
+Use `quadLik::integrands::likelihood_product` to multiply likelihood
+factors. For parameter derivatives, each factor must be strictly
+positive. Supply its value first, followed by its derivatives.
 
 ## Use the Armadillo interface
 
@@ -123,8 +124,8 @@ double poisson_integral(const arma::vec &y, const arma::vec &eta,
   const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
   auto integrate = [&](const quadLik::integrand &model) {
     if (rule.containsElementNamed("gk_level")) {
-      const auto grid = quadLik::gaussian::genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
-      return quadLik::integrate(grid, model, workspace)[0];
+      const auto level = Rcpp::as<std::size_t>(rule["gk_level"]);
+      return quadLik::integrate(quadLik::gaussian::genz_keister{level}, model, workspace)[0];
     }
     return quadLik::gaussian::integrate_hermite_r_rule(rule, model, workspace)[0];
   };
@@ -342,8 +343,8 @@ std::vector<double> logit_example(const arma::mat &eta, const arma::mat &Sigma,
   quadLik::gaussian::rescale_problem<> model(Sigma, term);
   quadLik::gaussian::adaptive_problem adapted(model, mem);
   if (rule.containsElementNamed("gk_level")) {
-    auto grid = quadLik::gaussian::cached_genz_keister(model.n_vars(), Rcpp::as<int>(rule["gk_level"]));
-    return quadLik::integrate(*grid, adapted, mem);
+    const auto level = Rcpp::as<std::size_t>(rule["gk_level"]);
+    return quadLik::integrate(quadLik::gaussian::genz_keister_cached{level}, adapted, mem);
   }
   return quadLik::gaussian::integrate_hermite_r_rule(rule, adapted, mem);
 }
@@ -396,11 +397,11 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08   903.667
-    ## 2 Genz–Keister              7   2033       4.850810e-08   228.448
+    ## 1       Tensor              6   7776       9.992947e-08  2387.353
+    ## 2 Genz–Keister              7   2033       4.850810e-08   390.351
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
-per call and tensor visits 7,776. At this accuracy, Genz–Keister was 4
+per call and tensor visits 7,776. At this accuracy, Genz–Keister was 6.1
 times as fast in this run. The [five-model
 benchmark](benchmark/README.md) also compares other orders and includes
 grid construction.
@@ -415,6 +416,33 @@ gradients are unresolved.
 
 ## Use the pointer interface
 
+Pass a rule specification to `quadLik::integrate()`. The function gets
+the dimension from `problem.n_vars()`. Both forms accept an optional
+final argument for the target batch size.
+
+``` cpp
+#include <quadLik/gaussian/hermite.h>
+#include <quadLik/gaussian/genz-keister-cache.h>
+
+using namespace quadLik::gaussian;
+auto tensor = quadLik::integrate(hermite{15}, problem, workspace);
+auto sparse = quadLik::integrate(genz_keister{5}, problem, workspace);
+auto shared = quadLik::integrate(genz_keister_cached{5}, problem, workspace);
+
+// Write into a buffer with space for problem.n_out() doubles.
+quadLik::integrate(out, genz_keister_cached{5}, problem, workspace, 64);
+```
+
+- `hermite{15}` uses 15 nodes per dimension.
+- `genz_keister{5}` builds a temporary level-5 grid for each call.
+- `genz_keister_cached{5}` requests the same grid from the shared cache.
+
+For an Armadillo result, call
+`quadLik::gaussian::integrate_hermite(15, problem, workspace)` from
+`<quadLik/gaussian/hermite-armadillo.h>`.
+
+### Prepare a rule for repeated calls
+
 Call `quadLik::gaussian::hermite_rule(order)` for a rule with weight
 function $\exp(-x^2)$. Orders 1 through 64 use tables. Larger orders
 share an immutable cached rule for the lifetime of the loaded library.
@@ -428,7 +456,7 @@ and curvature.
 ``` cpp
 #include <quadLik/gaussian/genz-keister.h>
 
-auto grid = quadLik::gaussian::genz_keister(problem.n_vars(), 8);
+auto grid = quadLik::gaussian::make_genz_keister_grid(problem.n_vars(), 8);
 auto result = quadLik::integrate(grid, problem, workspace);
 ```
 
@@ -486,10 +514,9 @@ public:
 
 // [[Rcpp::export(rng = false)]]
 double second_moment(int order) {
-  const auto rule = quadLik::gaussian::hermite_rule(order);
   quadLik::simple_mem_stack<double> workspace;
 
-  return quadLik::integrate(rule, squared{}, workspace)[0];
+  return quadLik::integrate(quadLik::gaussian::hermite{order}, squared{}, workspace)[0];
 }
 ```
 
