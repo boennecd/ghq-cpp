@@ -4,7 +4,7 @@
 \alias{mixed_probit_example}
 \title{Integrate a Mixed Probit Probability}
 \usage{
-mixed_probit_example(s, eta, z, nodes, weights, use_armadillo)
+mixed_probit_example(s, eta, z, order, use_armadillo = TRUE)
 }
 \arguments{
 \item{s}{Positive finite scale.}
@@ -13,7 +13,7 @@ mixed_probit_example(s, eta, z, nodes, weights, use_armadillo)
 
 \item{z}{Finite vector of random-effect coefficients.}
 
-\item{nodes, weights}{Hermite nodes and weights for \eqn{\exp(-x^2)}.}
+\item{order}{Number of Gauss-Hermite nodes per dimension. Supply a positive integer.}
 
 \item{use_armadillo}{Use the checked Armadillo quadrature and callback
 interfaces if TRUE. Use the pointer interfaces if FALSE.}

@@ -133,8 +133,7 @@ context("Armadillo quadrature interface") {
     arma::vec const raw_result{2.};
     expect_true(quadLik::post_process(problem, raw_result, mem)(0) == 3);
     expect_true(raw_result(0) == 2);
-    arma::vec const nodes{0.}, weights{std::sqrt(arma::datum::pi)};
-    expect_true(std::abs(quadLik::gaussian::integrate_hermite(nodes, weights, problem, mem)(0) - 2) < 1e-12);
+    expect_true(std::abs(quadLik::gaussian::integrate_hermite(1, problem, mem)(0) - 2) < 1e-12);
   }
 
   test_that("checked evaluation returns owning results") {
@@ -159,23 +158,19 @@ context("Armadillo quadrature interface") {
     gaussian_problem problem;
     simple_mem_stack<double> mem;
     gaussian::adaptive_problem const adaptive(problem, mem);
-    arma::vec const nodes{0.}, weights{std::sqrt(arma::datum::pi)};
     // The expectation of exp(-x'x) under a two-dimensional standard normal
     // is 1/3. The adaptive rule is exact because its transformed integrand
     // is constant. The post-processing adds 1.
-    expect_true(std::abs(quadLik::gaussian::integrate_hermite(nodes, weights, adaptive, mem)(0) - 4. / 3.) < 1e-12);
+    expect_true(std::abs(quadLik::gaussian::integrate_hermite(1, adaptive, mem)(0) - 4. / 3.) < 1e-12);
   }
 
   test_that("quadrature preserves the pointer kernel batch boundary") {
     gaussian_problem problem;
     simple_mem_stack<double> mem;
-    double const node = 1 / std::sqrt(2.);
-    double const weight = std::sqrt(arma::datum::pi) / 2;
-    arma::vec const nodes{-node, node}, weights{weight, weight};
     double const expected = 1 + std::exp(-2.);
-    expect_true(std::abs(quadLik::gaussian::integrate_hermite(nodes, weights, problem, mem, 4)(0) - expected) < 1e-12);
+    expect_true(std::abs(quadLik::gaussian::integrate_hermite(2, problem, mem, 4)(0) - expected) < 1e-12);
     expect_true(problem.last_batch_size == 2);
-    expect_true(std::abs(quadLik::gaussian::integrate_hermite(nodes, weights, problem, mem, 5)(0) - expected) < 1e-12);
+    expect_true(std::abs(quadLik::gaussian::integrate_hermite(2, problem, mem, 5)(0) - expected) < 1e-12);
     expect_true(problem.last_batch_size == 4);
   }
 
@@ -192,10 +187,10 @@ context("Armadillo quadrature interface") {
                             std::invalid_argument);
     CATCH_REQUIRE_THROWS_AS(quadLik::post_process(problem, arma::vec(2), mem),
                             std::invalid_argument);
-    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(arma::vec(2), arma::vec(1), problem, mem),
+    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(-1, problem, mem),
                             std::invalid_argument);
 
-    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(arma::vec(), arma::vec(), problem, mem),
+    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(0, problem, mem),
                             std::invalid_argument);
 
     problem.wrong_shape = true;
@@ -214,14 +209,11 @@ context("Armadillo quadrature interface") {
 }
 
 context("Armadillo dimension limits") {
-  test_that("R rules borrow list-owned buffers and check tensor dimensions") {
+  test_that("R rules require an order and check tensor dimensions") {
     gaussian_problem problem;
     simple_mem_stack<double> mem;
-    Rcpp::List const rule = Rcpp::List::create(
-      Rcpp::_["x"] = Rcpp::NumericVector::create(0.),
-      Rcpp::_["w"] = Rcpp::NumericVector::create(std::sqrt(arma::datum::pi)));
-    Rcpp::List const invalid = Rcpp::List::create(
-      rule);
+    Rcpp::List const rule = Rcpp::List::create(Rcpp::_["order"] = 1);
+    Rcpp::List const invalid = Rcpp::List::create(Rcpp::_["x"] = 0., Rcpp::_["w"] = 1.);
     CATCH_REQUIRE_THROWS_AS(gaussian::integrate_hermite_r_rule(invalid, problem, mem), std::invalid_argument);
     problem.variable_count = 513;
     CATCH_REQUIRE_THROWS_AS(gaussian::integrate_hermite_r_rule(rule, problem, mem), std::invalid_argument);
@@ -239,19 +231,19 @@ context("Armadillo dimension limits") {
     problem.output_count = std::numeric_limits<arma::uword>::max();
     CATCH_REQUIRE_THROWS_AS(quadLik::eval(problem, arma::mat(2, 2), mem),
                             std::invalid_argument);
-    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(arma::vec{0.}, arma::vec{1.}, problem, mem),
+    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(1, problem, mem),
                             std::invalid_argument);
 
     problem.output_count = 1;
     problem.variable_count = std::numeric_limits<size_t>::max() - 2;
-    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(arma::vec{0.}, arma::vec{1.}, problem, mem, 1),
+    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(1, problem, mem, 1),
                             std::invalid_argument);
 
     // A one-node rule can exhaust the call stack even if its buffers fit.
     problem.variable_count = 1000000;
-    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(arma::vec{0.}, arma::vec{1.}, problem, mem, 1),
+    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(1, problem, mem, 1),
                             std::invalid_argument);
-    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(arma::vec{0.}, arma::vec{1.}, problem, mem, 2),
+    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(1, problem, mem, 2),
                             std::invalid_argument);
 
     // Both dimensions fit in BLAS integers, but the batch does not fit
@@ -259,7 +251,7 @@ context("Armadillo dimension limits") {
     constexpr auto big_size = std::numeric_limits<std::int32_t>::max();
     problem.variable_count = 512;
     problem.output_count = big_size;
-    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(arma::vec{-1., 1.}, arma::vec{1., 1.},
+    CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::integrate_hermite(2,
                                 problem, mem, big_size),
                             std::invalid_argument);
   }

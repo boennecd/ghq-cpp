@@ -30,7 +30,7 @@ class genz_keister_grid {
   std::vector<double> points, weights;
 
   genz_keister_grid(size_t dim, size_t size) : dimension(dim), batch_size(size) { }
-  friend genz_keister_grid genz_keister(size_t, size_t, size_t);
+  friend genz_keister_grid make_genz_keister_grid(size_t, size_t, size_t);
 
 public:
   size_t n_points() const { return weights.size(); }
@@ -63,7 +63,7 @@ public:
 /// Construct the nested normal-weight Smolyak rule of level 1..16.
 /// The returned grid owns its standard-normal nodes and signed weights.
 /// Pass it to integrate() to integrate another problem of the same dimension.
-inline genz_keister_grid genz_keister(size_t dim, size_t level, size_t target_size = default_batch_size) {
+inline genz_keister_grid make_genz_keister_grid(size_t dim, size_t level, size_t target_size = default_batch_size) {
   detail::check_sparse_batch(dim, 1, target_size);
   if(level == 0 || level > 16)
     throw std::invalid_argument("Genz-Keister levels must be in 1 through 16");
@@ -170,6 +170,18 @@ inline genz_keister_grid genz_keister(size_t dim, size_t level, size_t target_si
   unit.fill(1);
   visit(visit, 0, budget, unit);
   return grid;
+}
+
+/// Build a temporary grid for this level and the integrand dimension.
+struct genz_keister {
+  std::size_t level;
+};
+
+inline void integrate_rule(double *out, genz_keister rule,
+                           integrand const &problem, simple_mem_stack<double> &mem,
+                           std::size_t target_size = default_batch_size) {
+  auto const grid = make_genz_keister_grid(problem.n_vars(), rule.level, target_size);
+  integrate_rule(out, grid, problem, mem);
 }
 
 } // namespace quadLik::gaussian

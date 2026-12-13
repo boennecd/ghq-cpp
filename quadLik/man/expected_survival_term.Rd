@@ -9,8 +9,7 @@ expected_survival_term(
   ws,
   M,
   Sigma,
-  weights,
-  nodes,
+  order,
   target_size = 128L,
   use_adaptive = TRUE
 )
@@ -25,8 +24,7 @@ component of the normal vector.}
 
 \item{Sigma}{Positive-definite covariance matrix of the normal vector.}
 
-\item{weights, nodes}{Numeric weights and nodes of a Gauss-Hermite rule
-for the weight function \eqn{\exp(-x^2)}.}
+\item{order}{Number of Gauss-Hermite nodes per dimension. Supply a positive integer.}
 
 \item{target_size}{Target batch size for integrand evaluations. Each
 batch contains at least one full set of nodes.}
@@ -45,7 +43,6 @@ for a centered normal vector \eqn{u} with covariance \code{Sigma}.
 \examples{
 expected_survival_term(
   eta = 0, ws = 1, M = matrix(data = 0), Sigma = matrix(data = 1),
-  weights = rep(x = sqrt(x = pi) / 2, times = 2L),
-  nodes = c(-1, 1) / sqrt(x = 2)
+  order = 2L
 )
 }

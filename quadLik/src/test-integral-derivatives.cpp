@@ -49,7 +49,7 @@ context("Integrated likelihood derivatives") {
   using source = gaussian::derivative_check_reference;
 
   test_that("the extended check covers each layout, parameter point and rule") {
-    auto const grid = gaussian::genz_keister(1, 16);
+    auto const grid = gaussian::make_genz_keister_grid(1, 16);
     std::vector<std::vector<double>> const theta{{-.3, -.07}, {.4, -.1}}, points{{-.4}, {.7}};
     simple_mem_stack<double> mem;
     for(bool adaptive : {false, true}){
@@ -93,7 +93,7 @@ context("Integrated likelihood derivatives") {
   test_that("the checker rejects missing blocks and malformed parameter points") {
     simple_mem_stack<double> mem;
     auto make_problem = [](std::vector<double> const &x){ return exponential_term(x, false, false); };
-    auto grid = gaussian::genz_keister(1, 16);
+    auto grid = gaussian::make_genz_keister_grid(1, 16);
     auto integrate_at = [&](integrand const &term){ return integrate(grid, term, mem); };
     auto check = [&](layout outputs, std::vector<std::vector<double>> const &points){
       return gaussian::check_extended_derivatives(make_problem, integrate_at, outputs, points, {{0.}}, mem);

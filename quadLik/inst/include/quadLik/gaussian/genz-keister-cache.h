@@ -77,7 +77,7 @@ public:
       before_build = clears;
     }
 
-    auto grid = std::make_shared<const genz_keister_grid>(genz_keister(key[0], key[1], key[2]));
+    auto grid = std::make_shared<const genz_keister_grid>(make_genz_keister_grid(key[0], key[1], key[2]));
     // Charge retained coordinate/weight payload plus an allowance for index metadata.
     size_t const bytes = grid->storage_bytes() + sizeof(entry) + 2*sizeof(grid_key) + 8*sizeof(void*);
     if(bytes > limit) return grid;
@@ -137,5 +137,17 @@ cached_genz_keister(size_t dim, size_t level, size_t target_size = default_batch
 inline void clear_genz_keister_cache() {
   detail::shared_gk_cache().clear();
 }
+/// Acquire a shared grid for this level, dimension and batch size.
+struct genz_keister_cached {
+  std::size_t level;
+};
+
+inline void integrate_rule(double *out, genz_keister_cached rule,
+                           integrand const &problem, simple_mem_stack<double> &mem,
+                           std::size_t target_size = default_batch_size) {
+  auto const grid = cached_genz_keister(problem.n_vars(), rule.level, target_size);
+  integrate_rule(out, *grid, problem, mem);
+}
+
 } // namespace quadLik::gaussian
 #endif

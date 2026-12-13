@@ -14,7 +14,7 @@ Rcpp::sourceCpp(code = '
 double time_build(int dimension, int level, int repetitions) {
   auto start = std::chrono::steady_clock::now();
   for(int i = 0; i < repetitions; ++i) {
-    auto grid = quadLik::gaussian::genz_keister(dimension, level);
+    auto grid = quadLik::gaussian::make_genz_keister_grid(dimension, level);
     asm volatile("" : : "g"(&grid) : "memory");
   }
   return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now()-start).count()/repetitions;
