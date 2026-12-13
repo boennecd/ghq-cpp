@@ -212,14 +212,17 @@ Compile the file from its directory in R.
 Rcpp::sourceCpp(file = "poisson.cpp")
 ```
 
-Use an intercept and a time slope for the fixed effects. Start both
-coefficients at zero. The random effects also include a group effect.
+Estimate the intercept and the slope for `x`, starting at 0 and 1. The
+random effects are an intercept, a time slope and a group effect.
 
 ``` r
 y <- c(0, 2, 1, 1)
-X <- cbind(intercept = 1, time = c(-1, -0.4, 0.35, 1))
-Z <- cbind(X, group = c(0, 1, 0, 1))
-beta0 <- c(intercept = 0, time = 0)
+x <- c(-0.5953605156578262, -0.423, -0.34743982019567504, -1.025)
+X <- cbind(intercept = 1, x = x)
+beta0 <- c(intercept = 0, x = 1)
+
+time <- c(-1, -0.4, 0.35, 1)
+Z <- cbind(intercept = 1, time = time, group = c(0, 1, 0, 1))
 Sigma <- matrix(data = c(0.7, 0.16, -0.1,
                          0.16, 0.6, 0.09,
                          -0.1, 0.09, 0.45), nrow = 3)
@@ -259,10 +262,10 @@ data.frame(
 ```
 
     ##           grid adaptive  likelihood
-    ## 1       Tensor    FALSE 0.002984976
-    ## 2       Tensor     TRUE 0.003004912
-    ## 3 Genz–Keister    FALSE 0.002950951
-    ## 4 Genz–Keister     TRUE 0.003005551
+    ## 1       Tensor    FALSE 0.003919389
+    ## 2       Tensor     TRUE 0.003904998
+    ## 3 Genz–Keister    FALSE 0.003935338
+    ## 4 Genz–Keister     TRUE 0.003905705
 
 To evaluate the integrand at specific points, use
 `quadLik::eval(problem, points, workspace)`. The checked functions raise
@@ -323,7 +326,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 1.472
+    ## [1] 1.353
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -332,7 +335,7 @@ order, component and both values. Use
 `likelihood_outputs::value_gradient` for a model that supplies only the
 value and gradient.
 
-## Fit the intercept and time slope
+## Fit the intercept and slope
 
 With `derivatives = TRUE`, `poisson_likelihood()` returns the likelihood
 $L$, the gradient $g$ and the full Hessian $H$ in one vector. For two
@@ -364,8 +367,8 @@ fit[c("par", "iterations", "evaluations", "message")]
 ```
 
     ## $par
-    ##  intercept       time
-    ## -0.2910025  0.1234359
+    ## intercept         x
+    ## 0.5464128 1.6312915
     ##
     ## $iterations
     ## [1] 3
@@ -417,7 +420,7 @@ data.frame(reference, refinement_gap = abs(reference - reference_check),
 ```
 
     ##     reference refinement_gap monte_carlo        mc_se difference_in_se
-    ## 1 0.003004931   1.647987e-17 0.003009269 2.618413e-06         1.656577
+    ## 1 0.003905018   2.558717e-17 0.003903462 3.130707e-06       -0.4970456
 
 The two million independent draws check the scale of the reference. The
 Monte Carlo uncertainty exceeds the differences between the most
@@ -453,8 +456,8 @@ results <- Map(f = measure_setting, grid = settings$grid, adaptive = settings$ad
 
 The plot uses selected levels. The signed sparse-grid error can rise on
 refinement. On this cluster, adaptive Genz–Keister has absolute
-likelihood error about $2.3 \times 10^{-7}$ at level 6 and
-$6.2 \times 10^{-7}$ at level 8. A separate benchmark checks every level
+likelihood error about $2.7 \times 10^{-8}$ at level 6 and
+$6.9 \times 10^{-7}$ at level 8. A separate benchmark checks every level
 from 1 through 16 against a finer tensor reference. At level 8 the
 sparse rule uses 381 points. The tensor rule uses 512. Reusing the
 sparse grid reduces runtime, but gives the same estimate. For absolute

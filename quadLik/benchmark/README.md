@@ -43,7 +43,7 @@ Single-threaded Linux runs (R 4.5.3) gave the following median times in
 microseconds at 1e-7. Parentheses give the tensor order or sparse level.
 These are the fastest **sampled** settings. The gradient models use five
 effects and settings 1 through 12. A separate run for the Poisson example uses levels 1 through 16
-with both coefficients set to zero.
+with the intercept set to 0 and the slope set to 1.
 
 | Model | Tensor | Prepared Genz–Keister |
 | --- | ---: | ---: |
@@ -51,7 +51,7 @@ with both coefficients set to zero.
 | Probit | 127.6 (5) | 39.1 (6) |
 | Expected survival | 2,759.3 (9) | Target missed |
 | Logit × probit | 2,352.6 (7) | 271.6 (7) |
-| Poisson | 22.9 (7) | 10.2 (5) |
+| Poisson | 21.0 (7) | 9.1 (6) |
 
 ## Focused measurements
 

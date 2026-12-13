@@ -229,14 +229,17 @@ Compile the file from its directory in R.
 Rcpp::sourceCpp(file = "poisson.cpp")
 ```
 
-Use an intercept and a time slope for the fixed effects. Start both
-coefficients at zero. The random effects also include a group effect.
+Estimate the intercept and the slope for `x`, starting at 0 and 1.
+The random effects are an intercept, a time slope and a group effect.
 
 ```{r cluster-data, purl = FALSE}
 y <- c(0, 2, 1, 1)
-X <- cbind(intercept = 1, time = c(-1, -0.4, 0.35, 1))
-Z <- cbind(X, group = c(0, 1, 0, 1))
-beta0 <- c(intercept = 0, time = 0)
+x <- c(-0.5953605156578262, -0.423, -0.34743982019567504, -1.025)
+X <- cbind(intercept = 1, x = x)
+beta0 <- c(intercept = 0, x = 1)
+
+time <- c(-1, -0.4, 0.35, 1)
+Z <- cbind(intercept = 1, time = time, group = c(0, 1, 0, 1))
 Sigma <- matrix(data = c(0.7, 0.16, -0.1,
                          0.16, 0.6, 0.09,
                          -0.1, 0.09, 0.45), nrow = 3)
@@ -327,7 +330,7 @@ inspect `result.failures` in `check_likelihood()` for the derivative order,
 component and both values. Use `likelihood_outputs::value_gradient` for
 a model that supplies only the value and gradient.
 
-## Fit the intercept and time slope
+## Fit the intercept and slope
 
 With `derivatives = TRUE`, `poisson_likelihood()` returns the likelihood
 $L$, the gradient $g$ and the full Hessian $H$ in one vector. For two
@@ -450,7 +453,7 @@ plot_runtime_error(results, resolution, "Absolute likelihood error",
 
 The plot uses selected levels. The signed sparse-grid error can rise on
 refinement. On this cluster, adaptive Genz–Keister has absolute likelihood
-error about $2.3 \times 10^{-7}$ at level 6 and $6.2 \times 10^{-7}$ at level 8.
+error about $2.7 \times 10^{-8}$ at level 6 and $6.9 \times 10^{-7}$ at level 8.
 A separate benchmark checks every level from 1 through 16 against a finer
 tensor reference. At level 8 the sparse rule uses 381 points. The tensor
 rule uses 512. Reusing the sparse grid reduces runtime, but gives the same
