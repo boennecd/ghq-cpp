@@ -1,0 +1,28 @@
+name: Standalone C++
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: cran/psqn
+          ref: 4e07bdab948cf0e5149f6a6e86f7383d2f89d03e # 0.3.2
+          path: psqn
+      - name: Install standalone Armadillo and BLAS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libarmadillo-dev libblas-dev
+      - name: Compile and run without R include or library paths
+        run: |
+          g++ -std=c++17 -IquadLik/inst/include -Ipsqn/inst/include \
+            quadLik/tools/standalone.cpp -larmadillo -lblas -o standalone
+          ./standalone

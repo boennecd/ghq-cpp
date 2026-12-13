@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include <RcppArmadillo.h>
-#include <quadLik/gaussian/rcpp-rule.h>
+#include <quadLikR/rcpp-rule.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>

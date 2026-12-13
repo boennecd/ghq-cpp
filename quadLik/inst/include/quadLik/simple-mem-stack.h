@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #ifndef QUADLIK_SIMPLE_MEM_STACK_H
 #define QUADLIK_SIMPLE_MEM_STACK_H
 

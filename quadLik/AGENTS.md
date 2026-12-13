@@ -55,10 +55,20 @@
 - Measure overhead before you optimize the Armadillo interface. Keep the
   pointer interface available for performance-sensitive code.
 
-## Licensing
+## Licensing and standalone builds
 
-- The repository uses GNU GPL version 3 or later. The R package declares
-  `GPL (>= 3)` in `DESCRIPTION`.
+- License the headers under `inst/include/quadLik/` under Apache-2.0.
+  Keep the license text in that directory and add an SPDX identifier to
+  each header. Check the provenance and license of new code and data.
+- Keep the package and R bindings under GPL-3.0-or-later. Put installed
+  R adapters in `inst/include/quadLikR/` and include `<RcppArmadillo.h>`
+  before the core headers in R translation units.
+- Keep the core independent of R, Rcpp and RcppArmadillo. Use standalone
+  Armadillo, BLAS and psqn headers without PSQN_W_LAPACK. Never include
+  an R adapter from a core header.
+- Extend `tools/standalone.cpp` when adding a public header. Run the
+  standalone command in the README and the R package tests after changes
+  to the core. Keep the two licensing scopes clear in the vignette.
 
 ## Hermite rules
 
