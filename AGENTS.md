@@ -1,7 +1,7 @@
 # Work on quadLik
 
 Read [the package instructions](quadLik/AGENTS.md) before changing quadLik.
-The [installed guide](quadLik/inst/AGENTS.md) helps users write likelihoods.
+The [installed guide](quadLik/inst/AGENTS.md) helps users approximate integrals.
 
 ## Test the installed guide with a fresh agent
 
@@ -13,35 +13,40 @@ covariance transformations, derivative checks or the vignette.
    tarball into a clean library with the package dependencies available.
    Verify that `system.file("AGENTS.md", package = "quadLik", mustWork = TRUE)`
    returns the installed guide. Check that the tarball excludes the developer
-   instructions and `tools/check-agent.R`.
+   instructions and the scripts in `tools/`.
 2. Start a new subagent with cleared context (`fork_turns="none"` in Codex).
    Use an empty working directory outside the checkout. Pass **only** the
    question below, with the installed package path and Rscript path substituted.
    Do not send the guide, hints, this checklist, earlier code or test results.
-3. Review the returned code. From its directory, run
-   `Rscript /path/to/ghq-cpp/quadLik/tools/check-agent.R` with the same library.
-   Keep the implementation and test output outside the checkout.
+3. Review the returned code. Use the interface below to run the independent
+   checks in the agent's directory. Keep its solution and your adapter
+   outside the checkout.
 4. If a check fails, improve the general installed guidance. Rebuild and repeat
    with a new agent. Record the results and any limitations in the PR.
 
 ### Question
 
-> Using only the installed quadLik package at PACKAGE_PATH (Rscript is RSCRIPT_PATH),
-> implement and test the following in a fresh temporary directory outside any
-> checkout. Do not consult source checkouts or other solutions. Leave runnable
-> files there and report the path and test results.
+> Can you approximate the likelihood for my model in R so I can estimate
+> beta and Sigma? I have independent clusters. Each cluster has a vector
+> of random effects u drawn from N(0, Sigma). The effects can be correlated.
+> Given u, observations are independent. Each observation is positive with
+> probability sigmoid(x1' beta + z1' u) and zero otherwise. Positive values
+> are exponential with rate exp(x2' beta + z2' u).
 >
-> Implement model.R defining fit_terms(clusters, beta, Sigma). Return a list
-> with logLik (scalar), gradient (vector) and hessian (matrix) of the marginal
-> log likelihood. Use analytic derivatives in the order beta followed by
-> Sigma[lower.tri(x = Sigma, diag = TRUE)]. Each independent cluster is a list
-> of y, X1, X2, Z1, Z2 with one design row per observation. Given u ~ N(0, Sigma)
-> in dimension K, observations are independent. The probability of being positive
-> is sigmoid(X1 beta + Z1 u). Otherwise y is zero. Positive observations are
-> exponential with rate exp(X2 beta + Z2 u). Both predictors use the same beta
-> and u. Sigma is unrestricted positive definite. Make it efficient for small
-> clusters even when K or the number of coefficients is large. Demonstrate
-> correctness and explain your dimension choices.
+> Use the installed quadLik package at PACKAGE_PATH (Rscript is RSCRIPT_PATH).
+
+### Developer checks
+
+Do not give the agent the interface or the tests. After it finishes, adapt
+its function names, data layout and parameter order as needed. Do not supply
+missing derivatives or dimension reductions.
+
+In the solution directory, provide `model.R` with `fit_terms(clusters, beta, Sigma)`.
+Each cluster has `y`, `X1`, `X2`, `Z1` and `Z2` with one row per observation.
+Return a list with scalar `logLik`, vector `gradient` and matrix `hessian`.
+Use beta followed by `Sigma[lower.tri(x = Sigma, diag = TRUE)]` in column order.
+
+Run `Rscript /path/to/ghq-cpp/quadLik/tools/check-agent.R` with the same library.
 
 ### Acceptance criteria
 
@@ -49,8 +54,10 @@ covariance transformations, derivative checks or the vignette.
   `check_adaptive_derivatives()` and `check_extended_derivatives()`. Check the
   full likelihood Hessian, including covariance parameters, before and after
   integration. Inspect the results for several parameter vectors.
-- Inspect the executed branches. For `2 m < K` and full row rank, expect
-  integration over `Z u` with covariance `Z Sigma Z'` for stacked Z.
+- Inspect the executed branches. This model has at most `2 m` predictor rows,
+  or m plus the number of positive outcomes if unused rows are omitted.
+  For fewer rows than random effects and full row rank, expect integration
+  over `Z u` with covariance `Z Sigma Z'` for stacked Z.
   Check the handling of dependent rows. An equivalent smaller basis is valid.
   Check that the agent differentiates in predictor space when X has fewer
   rows than columns. Verify both Jacobians and their mixed Hessian block.
@@ -59,6 +66,18 @@ covariance transformations, derivative checks or the vignette.
   It includes a mixed cluster, a positive singleton, dependent rows and a
   zero singleton. It also exercises each reduction separately. Confirm
   convergence under rule refinement.
-- Optionally, simulate repeated samples with enough independent clusters and
-  design variation to identify all parameters. Start each fit at the truth.
-  Report convergence, bias and Monte Carlo standard errors.
+
+### Optional simulation and parameter recovery
+
+Expose an `order` argument in the adapter for adaptive Gauss-Hermite
+quadrature. From the solution directory, run
+
+```sh
+Rscript /path/to/ghq-cpp/quadLik/tools/simulate-agent.R
+```
+
+The script simulates 40 samples of 600 clusters with six observations each.
+Separate random intercepts affect the positive probability and the rate.
+Each fit starts at the true coefficients and covariance. Check the convergence
+count, the effect of increasing the order, and the bias relative to its
+Monte Carlo standard error. Keep this study outside routine package checks.

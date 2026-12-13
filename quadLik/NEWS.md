@@ -1,7 +1,8 @@
 # quadLik 0.1.0
 
 - Find the guide for coding agents with `system.file("AGENTS.md", package = "quadLik")`.
-  It shows how to reduce the integration dimension and check likelihood
+  It covers fixed and adaptive quadrature for Gaussian expectations. For
+  likelihoods, it shows how to reduce the integration dimension and check
   derivatives for fixed effects and a full covariance matrix.
 
 - Replace `mixed_probit_example()`, `mixed_mult_logit_n_probit_term()` and
