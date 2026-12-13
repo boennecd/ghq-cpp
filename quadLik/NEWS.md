@@ -1,5 +1,11 @@
 # quadLik 0.1.0
 
+- Replace `mixed_probit_example()`, `mixed_mult_logit_n_probit_term()` and
+  `mixed_probit_term` with `mixed_weibull_example()`,
+  `mixed_mult_logit_n_weibull_term()` and `mixed_weibull_term`. Supply a
+  positive time, an event indicator and a positive shape. The linear predictor
+  now specifies the log scale. Recompile downstream C++ code.
+
 - The package is now `quadLik`. Change `ghqCpp` to `quadLik` in R calls,
   `LinkingTo`, `Rcpp::depends`, C++ includes, and C++ namespace qualifiers.
   Recompile downstream packages after updating their sources.
@@ -24,7 +30,7 @@
   together and reuses the output buffer.
 
 - Benchmark mixed-logit gradients at a fixed accuracy and compare the pointer
-  and Armadillo interfaces on the same mixed-probit integral in the vignette.
+  and Armadillo interfaces on the same conditional Weibull integral in the vignette.
 - Add checked Armadillo functions for existing quadrature problems. Derive from
   `arma_integrand` to define callbacks that take read-only Armadillo views and
   return their results.

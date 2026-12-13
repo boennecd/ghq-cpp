@@ -507,9 +507,24 @@ covariance matrix. Use `quadLik::gaussian::rescale_shift_problem` to also supply
 vector. To use `quadLik::gaussian::adaptive_problem`, implement the log integrand, its
 gradient, and its Hessian for the output that determines the adaptation.
 
-For the [mixed-probit example](src/probit-example.cpp),
-the checked Armadillo interface took about 1.4% longer than the pointer
-interface when both evaluated the same kernel on a 144-point tensor grid.
+## Integrate a conditional Weibull likelihood
+
+For a standard normal vector $U$, let the Weibull scale be
+$\exp(\eta + z^T U)$ and the shape be $k$. Set `event = TRUE` to
+integrate the density at the observed time. For a right-censored
+observation, set `event = FALSE` to integrate the survival probability.
+
+``` r
+quadLik::mixed_weibull_example(
+  time = 0.8, event = FALSE, shape = 1.2, eta = -0.2, z = c(0.25, -0.15),
+  nodes = tensor8$x, weights = tensor8$w, use_armadillo = TRUE
+)
+```
+
+    ## [1] 0.3780907
+
+Set `use_armadillo = FALSE` to use the pointer interface with the [same
+kernel](src/weibull-example.cpp).
 
 ## Try a built-in integrand from R
 

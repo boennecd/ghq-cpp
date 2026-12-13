@@ -50,9 +50,11 @@ expected_survival_term <- function(eta, ws, M, Sigma, weights, nodes, target_siz
 #' @param target_size Target batch size for integrand evaluations. Each
 #'   batch contains at least one full set of nodes.
 #' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
-#' @param s Positive scale of the probit term.
-#' @param eta_probit Scalar offset of the probit term.
-#' @param z Numeric vector of probit coefficients for the normal vector.
+#' @param time Positive finite observation time.
+#' @param event TRUE for an event, FALSE for right censoring.
+#' @param shape Positive finite Weibull shape.
+#' @param eta_weibull Offset in the Weibull log scale.
+#' @param z Numeric vector of Weibull coefficients for the normal vector.
 #' @return A scalar approximation to the expectation.
 #'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
 #'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
@@ -68,30 +70,31 @@ mixed_mult_logit_term_grad <- function(eta, Sigma, which_category, weights, node
     .Call(`_quadLik_mixed_mult_logit_term_grad`, eta, Sigma, which_category, weights, nodes, target_size, use_adaptive)
 }
 
-#' @details \code{mixed_mult_logit_n_probit_term()} multiplies the
-#'   integrand by the standard normal distribution function at
-#'   \eqn{(\eta_{\mathrm{probit}} + z^T u)/s}, where \eqn{u} is the
-#'   normal vector.
+#' @details \code{mixed_mult_logit_n_weibull_term()} multiplies the
+#'   integrand by the conditional Weibull density or survival probability.
+#'   The scale is \eqn{\exp(\eta_{\mathrm{weibull}} + z^T u)} for the
+#'   same normal vector \eqn{u}.
 #' @rdname mixed_mult_logit_term
 #' @export
-mixed_mult_logit_n_probit_term <- function(eta, which_category, s, eta_probit, Sigma, z, weights, nodes, target_size = 128L, use_adaptive = TRUE) {
-    .Call(`_quadLik_mixed_mult_logit_n_probit_term`, eta, which_category, s, eta_probit, Sigma, z, weights, nodes, target_size, use_adaptive)
+mixed_mult_logit_n_weibull_term <- function(eta, which_category, time, event, shape, eta_weibull, Sigma, z, weights, nodes, target_size = 128L, use_adaptive = TRUE) {
+    .Call(`_quadLik_mixed_mult_logit_n_weibull_term`, eta, which_category, time, event, shape, eta_weibull, Sigma, z, weights, nodes, target_size, use_adaptive)
 }
 
-#' Integrate a Mixed Probit Probability
+#' Integrate a Conditional Weibull Likelihood
 #'
-#' Compare the pointer and Armadillo interfaces on the same probit kernel.
-#' Fixed tensor quadrature approximates the expectation of
-#' \eqn{\Phi((\eta + z^T U)/s)} for a standard normal vector \eqn{U}.
-#' @param s Positive finite scale.
+#' Compare the pointer and Armadillo interfaces on the same Weibull kernel.
+#' The scale is \eqn{\exp(\eta + z^T U)} for a standard normal vector \eqn{U}.
+#' @param time Positive finite observation time.
+#' @param event TRUE for an event, FALSE for right censoring.
+#' @param shape Positive finite Weibull shape.
 #' @param eta Finite scalar offset.
 #' @param z Finite vector of random-effect coefficients.
 #' @param nodes,weights Hermite nodes and weights for \eqn{\exp(-x^2)}.
 #' @param use_armadillo Use the checked Armadillo quadrature and callback
 #'   interfaces if TRUE. Use the pointer interfaces if FALSE.
-#' @return A scalar probability.
+#' @return The marginal event density or survival probability.
 #' @export
-mixed_probit_example <- function(s, eta, z, nodes, weights, use_armadillo) {
-    .Call(`_quadLik_mixed_probit_example`, s, eta, z, nodes, weights, use_armadillo)
+mixed_weibull_example <- function(time, event, shape, eta, z, nodes, weights, use_armadillo) {
+    .Call(`_quadLik_mixed_weibull_example`, time, event, shape, eta, z, nodes, weights, use_armadillo)
 }
 

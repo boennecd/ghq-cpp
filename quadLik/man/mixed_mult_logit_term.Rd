@@ -3,7 +3,7 @@
 \name{mixed_mult_logit_term}
 \alias{mixed_mult_logit_term}
 \alias{mixed_mult_logit_term_grad}
-\alias{mixed_mult_logit_n_probit_term}
+\alias{mixed_mult_logit_n_weibull_term}
 \title{Integrate Mixed Multinomial Logit Terms}
 \usage{
 mixed_mult_logit_term(
@@ -26,11 +26,13 @@ mixed_mult_logit_term_grad(
   use_adaptive = TRUE
 )
 
-mixed_mult_logit_n_probit_term(
+mixed_mult_logit_n_weibull_term(
   eta,
   which_category,
-  s,
-  eta_probit,
+  time,
+  event,
+  shape,
+  eta_weibull,
   Sigma,
   z,
   weights,
@@ -57,11 +59,15 @@ batch contains at least one full set of nodes.}
 
 \item{use_adaptive}{Use adaptive quadrature if \code{TRUE}.}
 
-\item{s}{Positive scale of the probit term.}
+\item{time}{Positive finite observation time.}
 
-\item{eta_probit}{Scalar offset of the probit term.}
+\item{event}{TRUE for an event, FALSE for right censoring.}
 
-\item{z}{Numeric vector of probit coefficients for the normal vector.}
+\item{shape}{Positive finite Weibull shape.}
+
+\item{eta_weibull}{Offset in the Weibull log scale.}
+
+\item{z}{Numeric vector of Weibull coefficients for the normal vector.}
 }
 \value{
 A scalar approximation to the expectation.
@@ -78,8 +84,8 @@ The normal vector adds one component to each nonreference category in
 every observation. The reference category has a linear predictor of zero.
 }
 \details{
-\code{mixed_mult_logit_n_probit_term()} multiplies the
-  integrand by the standard normal distribution function at
-  \eqn{(\eta_{\mathrm{probit}} + z^T u)/s}, where \eqn{u} is the
-  normal vector.
+\code{mixed_mult_logit_n_weibull_term()} multiplies the
+  integrand by the conditional Weibull density or survival probability.
+  The scale is \eqn{\exp(\eta_{\mathrm{weibull}} + z^T u)} for the
+  same normal vector \eqn{u}.
 }

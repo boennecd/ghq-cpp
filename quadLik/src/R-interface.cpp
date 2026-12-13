@@ -1,8 +1,9 @@
+#include "weibull-event.h"
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
-#include <quadLik/integrand-probit-term.h>
+#include <quadLik/integrand-weibull-term.h>
 
 using namespace quadLik;
 
@@ -82,9 +83,11 @@ double expected_survival_term_to_R
 //' @param target_size Target batch size for integrand evaluations. Each
 //'   batch contains at least one full set of nodes.
 //' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
-//' @param s Positive scale of the probit term.
-//' @param eta_probit Scalar offset of the probit term.
-//' @param z Numeric vector of probit coefficients for the normal vector.
+//' @param time Positive finite observation time.
+//' @param event TRUE for an event, FALSE for right censoring.
+//' @param shape Positive finite Weibull shape.
+//' @param eta_weibull Offset in the Weibull log scale.
+//' @param z Numeric vector of Weibull coefficients for the normal vector.
 //' @return A scalar approximation to the expectation.
 //'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
 //'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
@@ -145,24 +148,25 @@ Rcpp::NumericVector mixed_mult_logit_term_grad
   return out;
 }
 
-//' @details \code{mixed_mult_logit_n_probit_term()} multiplies the
-//'   integrand by the standard normal distribution function at
-//'   \eqn{(\eta_{\mathrm{probit}} + z^T u)/s}, where \eqn{u} is the
-//'   normal vector.
+//' @details \code{mixed_mult_logit_n_weibull_term()} multiplies the
+//'   integrand by the conditional Weibull density or survival probability.
+//'   The scale is \eqn{\exp(\eta_{\mathrm{weibull}} + z^T u)} for the
+//'   same normal vector \eqn{u}.
 //' @rdname mixed_mult_logit_term
 //' @export
 // [[Rcpp::export(rng = false)]]
-double mixed_mult_logit_n_probit_term
+double mixed_mult_logit_n_weibull_term
   (arma::mat const &eta,
-   arma::uvec const &which_category, double const s, double const eta_probit,
+   arma::uvec const &which_category, double const time, Rcpp::LogicalVector const &event,
+   double const shape, double const eta_weibull,
    arma::mat const &Sigma, arma::vec const &z, arma::vec const &weights,
    arma::vec const &nodes, size_t const target_size = 128,
    bool const use_adaptive = true){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit(eta, which_category);
-  mixed_probit_term<false> probit(s, eta_probit, z);
-  integrands::likelihood_product prob_comb({&logit, &probit});
+  mixed_weibull_term<false> weibull(time, observed_event(event), shape, eta_weibull, z);
+  integrands::likelihood_product prob_comb({&logit, &weibull});
   gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
 
   auto ghq_data_pass = vecs_to_ghq_data(weights, nodes);
