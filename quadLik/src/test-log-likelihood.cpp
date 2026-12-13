@@ -77,6 +77,16 @@ context("Log-likelihood contributions") {
     expect_true(std::abs(raw[2] + 1) < 1e-14);
   }
 
+  test_that("large Hessian terms cancel before overflow") {
+    double raw[]{0x1p-600, 1., 0x1p600};
+    double total[]{0, 0, 3};
+    add_log_likelihood(total, raw, 3, 1);
+    expect_true(total[2] == 3);
+    log_likelihood(raw, 3, 1);
+    expect_true(raw[1] == 0x1p600);
+    expect_true(raw[2] == 0);
+  }
+
   test_that("bad inputs fail before changing the result") {
     double z[]{1, 2, 3};
     double total[]{4, 5, 6};

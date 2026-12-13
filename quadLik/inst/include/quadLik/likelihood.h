@@ -39,7 +39,12 @@ inline void transform_likelihood(double const *values, std::size_t n_out,
       double const score = values[1 + j] / likelihood;
       for(std::size_t i = 0; i < p; ++i){
         std::size_t const k = 1 + p + i + j*p;
-        write(k, values[k] / likelihood - (values[1 + i] / likelihood) * score);
+        double const g = values[1 + i];
+        double entry = values[k] / likelihood - (g / likelihood) * score;
+        // If both terms overflow, cancel on the original scale before division.
+        if(std::isnan(entry))
+          entry = std::fma(-g, score, values[k]) / likelihood;
+        write(k, entry);
       }
     }
   for(std::size_t i = 1; i <= p; ++i)
