@@ -1,8 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 #ifndef QUADLIK_DETAIL_ACCUMULATE_BATCH_H
 #define QUADLIK_DETAIL_ACCUMULATE_BATCH_H
 
 #include "../quadrature.h"
-#include <RcppArmadillo.h>
+#include <armadillo>
 
 namespace quadLik::detail {
 

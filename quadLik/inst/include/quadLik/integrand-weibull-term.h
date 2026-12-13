@@ -1,8 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 #ifndef QUADLIK_INTEGRAND_WEIBULL_TERM_H
 #define QUADLIK_INTEGRAND_WEIBULL_TERM_H
 
 #include "quadrature.h"
-#include <RcppArmadillo.h>
+#include <armadillo>
 #include <cmath>
 #include <stdexcept>
 

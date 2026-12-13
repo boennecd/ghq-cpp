@@ -1,3 +1,4 @@
+#include <RcppArmadillo.h>
 #include <quadLik/integrand-weibull-term.h>
 #include <quadLik/gaussian/extended-derivative-check.h>
 #include <quadLik/gaussian/hermite.h>

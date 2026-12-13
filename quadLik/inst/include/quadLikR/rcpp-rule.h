@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #ifndef QUADLIK_RCPP_RULE_H
 #define QUADLIK_RCPP_RULE_H
 
-#include "hermite-armadillo.h"
+#include <RcppArmadillo.h>
+#include <quadLik/gaussian/hermite-armadillo.h>
 
 namespace quadLik::gaussian {
 

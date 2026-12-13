@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #ifndef QUADLIK_DETAIL_GENZ_KEISTER_DATA_H
 #define QUADLIK_DETAIL_GENZ_KEISTER_DATA_H
 

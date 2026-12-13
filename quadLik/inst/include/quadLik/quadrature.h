@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #ifndef QUADLIK_QUADRATURE_H
 #define QUADLIK_QUADRATURE_H
 

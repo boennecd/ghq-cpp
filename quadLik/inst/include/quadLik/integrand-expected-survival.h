@@ -1,8 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 #ifndef QUADLIK_INTEGRAND_EXPECTED_SURVIVAL_H
 #define QUADLIK_INTEGRAND_EXPECTED_SURVIVAL_H
 
 #include "quadrature.h"
-#include <RcppArmadillo.h>
+#include <armadillo>
 
 namespace quadLik {
 

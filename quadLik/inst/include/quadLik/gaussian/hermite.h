@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #ifndef QUADLIK_GAUSSIAN_HERMITE_H
 #define QUADLIK_GAUSSIAN_HERMITE_H
 

@@ -1,4 +1,5 @@
 #include <testthat.h>
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/derivative-check.h>
 #include <quadLik/integrand-expected-survival.h>

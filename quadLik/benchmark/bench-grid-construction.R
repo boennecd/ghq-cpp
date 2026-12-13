@@ -6,6 +6,7 @@ Rcpp::sourceCpp(code = '
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T
 #endif
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/genz-keister.h>
 #include <chrono>
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]

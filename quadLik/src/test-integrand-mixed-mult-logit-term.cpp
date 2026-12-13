@@ -1,3 +1,4 @@
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/derivative-check.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>

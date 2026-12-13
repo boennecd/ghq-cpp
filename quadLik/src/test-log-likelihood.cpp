@@ -1,4 +1,4 @@
-#include <quadLik/likelihood.h>
+#include <quadLik.h>
 #include <testthat.h>
 #include <limits>
 #include <vector>

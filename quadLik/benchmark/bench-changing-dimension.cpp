@@ -1,6 +1,7 @@
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T
 #endif
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/gaussian/genz-keister-cache.h>
 #include "benchmark-model.h"

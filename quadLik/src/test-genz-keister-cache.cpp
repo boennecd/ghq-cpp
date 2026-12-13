@@ -1,3 +1,4 @@
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/genz-keister-cache.h>
 #include <testthat.h>
 #include <thread>

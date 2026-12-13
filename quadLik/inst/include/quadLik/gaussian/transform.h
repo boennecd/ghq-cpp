@@ -1,8 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 #ifndef QUADLIK_GAUSSIAN_TRANSFORM_H
 #define QUADLIK_GAUSSIAN_TRANSFORM_H
 
 #include "../quadrature.h"
-#include <RcppArmadillo.h>
+#include <armadillo>
 #include "../detail/blas.h"
 #include <psqn-bfgs.h>
 

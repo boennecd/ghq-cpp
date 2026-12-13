@@ -1,3 +1,4 @@
+#include <RcppArmadillo.h>
 #include <quadLik/likelihood.h>
 #include <quadLik/gaussian/extended-derivative-check.h>
 #include <quadLik/gaussian/genz-keister.h>

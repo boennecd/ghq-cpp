@@ -1,0 +1,16 @@
+The quadLik R package and its R bindings are distributed under the GNU
+General Public License, version 3 or later. The standalone C++ headers
+are available separately under the Apache License, version 2.0.
+
+The paths below refer to the R source package. In an installed package,
+omit the inst/ prefix. The Apache license text is in
+inst/include/quadLik/LICENSE.
+
+Files: *
+License: GPL-3.0-or-later
+
+Files: inst/include/quadLik/*
+License: Apache-2.0
+
+Files: inst/include/quadLikR/*
+License: GPL-3.0-or-later
