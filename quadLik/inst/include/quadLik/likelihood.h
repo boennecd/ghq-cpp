@@ -10,6 +10,23 @@
 namespace quadLik {
 namespace likelihood_detail {
 
+// When H/L and the score product overflow, evaluate (H*L - gi*gj)/L^2.
+// Align the products by powers of two and recover the rounding error in gi*gj.
+inline double scaled_hessian(double L, double H, double gi, double gj) {
+  if(gi == 0 || gj == 0)
+    return H / L;
+  int el, eh, ei, ej;
+  double const l = std::frexp(L, &el), h = std::frexp(H, &eh);
+  double const a = std::frexp(gi, &ei), b = std::frexp(gj, &ej);
+  int const scale = H == 0 ? ei + ej : std::max(el + eh, ei + ej);
+  double const product = a * b;
+  double const error = std::fma(-a, b, product);
+  double const diff = std::fma(std::ldexp(h, el + eh - scale), l,
+                               -std::ldexp(product, ei + ej - scale));
+  return std::ldexp((diff + std::ldexp(error, ei + ej - scale)) / (l*l),
+                    scale - 2*el);
+}
+
 template<class Write>
 inline void transform_likelihood(double const *values, std::size_t n_out,
                                  std::size_t p, Write write) {
@@ -42,9 +59,8 @@ inline void transform_likelihood(double const *values, std::size_t n_out,
         std::size_t const k = 1 + p + i + j*p;
         double const g = values[1 + i];
         double entry = values[k] / likelihood - (g / likelihood) * score;
-        // On overflow, cancel on the original scale before division.
         if(!std::isfinite(entry))
-          entry = std::fma(-g, score, values[k]) / likelihood;
+          entry = scaled_hessian(likelihood, values[k], g, values[1 + j]);
         write(k, entry);
       }
     }

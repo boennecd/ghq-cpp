@@ -17,6 +17,7 @@ context("Log-likelihood contributions") {
     for(size_t i = 1; i < values.size(); ++i)
       expect_true(values[i] == raw[i] / 2);
   }
+
   test_that("the accumulated score and Hessian differentiate the sum of logs") {
     for(size_t p : {1, 2, 3}){
       std::vector<double> beta{.25, -.5, .75};
@@ -42,25 +43,19 @@ context("Log-likelihood contributions") {
         expect_true(raw == original);
       }
       expect_true(total[0] == objective(beta));
-      // Central second differences balance rounding and truncation near eps^(1/4).
-      double const h = 1e-4;
-      for(size_t i = 0; i < p; ++i){
-        auto plus = beta, minus = beta;
-        plus[i] += h;
-        minus[i] -= h;
-        double const g = (objective(plus) - objective(minus)) / (2*h);
-        expect_true(std::abs(total[1 + i] - g) < 1e-7);
-        for(size_t j = 0; j < p; ++j){
-          auto difference = [&](double delta){
-            auto a = plus, b = minus;
-            a[j] += delta;
-            b[j] += delta;
-            return objective(a) - objective(b);
-          };
-          double const H = (difference(h) - difference(-h)) / (4*h*h);
-          expect_true(std::abs(total[1 + p + i + j*p] - H) < 1e-7);
-        }
-      }
+      auto scalar = [&](double const *x, double *out){
+        out[0] = objective(std::vector<double>(x, x + p));
+      };
+      auto gradient = [&](double const *x, double *out){
+        auto const g = numerical_jacobian(std::vector<double>(x, x + p), 1, scalar, 1e-3);
+        std::copy(g.begin(), g.end(), out);
+      };
+      auto const g = numerical_jacobian(beta, 1, scalar, 1e-3);
+      auto const H = numerical_jacobian(beta, p, gradient, 1e-3);
+      for(size_t i = 0; i < p; ++i)
+        expect_true(std::abs(total[1 + i] - g[i]) < 1e-7);
+      for(size_t i = 0; i < p*p; ++i)
+        expect_true(std::abs(total[1 + p + i] - H[i]) < 1e-7);
     }
   }
 
@@ -85,6 +80,19 @@ context("Log-likelihood contributions") {
     log_likelihood(raw, 3, 1);
     expect_true(raw[1] == 0x1p600);
     expect_true(raw[2] == 0);
+  }
+
+  test_that("mixed Hessian entries cancel symmetrically even with a rounded score") {
+    // L * H12 = g1 * g2 = 3 exactly, but g1 / L requires rounding.
+    double raw[]{3.*0x1p-520, 1., 3., 0x1p520/3., 0x1p520, 0x1p520, 3.*0x1p520};
+    log_likelihood(raw, 7, 2);
+    expect_true(raw[4] == 0);
+    expect_true(raw[5] == 0);
+
+    // One ulp above 2^520 leaves a finite, nonzero residual.
+    double perturbed[]{0x1p-520, 1., 0x1p520 + 0x1p468};
+    log_likelihood(perturbed, 3, 1);
+    expect_true(perturbed[2] == 0x1p988);
   }
 
   test_that("bad inputs fail before changing the result") {
