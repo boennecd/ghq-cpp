@@ -332,32 +332,26 @@ a model that supplies only the value and gradient.
 
 ## Fit the intercept and slope
 
-With `derivatives = TRUE`, `poisson_likelihood()` returns the likelihood
-$L$, the gradient $g$ and the full Hessian $H$ in one vector. For two
-coefficients, entries 2 and 3 contain $g$ and entries 4 through 7 contain
-$H$. Minimize $-\log L$ with gradient $-g/L$ and Hessian
-$(g/L)(g/L)^\top - H/L$.
+Use `quadLik::negative_log_likelihood()` to convert the integrated
+likelihood and its derivatives to the scale that `nlminb()` minimizes.
+Pass the number of coefficients so the function can identify the gradient
+and Hessian. For the objective alone, skip the derivative calculations.
 
 ```{r fit-poisson, purl = FALSE}
-likelihood <- function(beta, derivatives) {
-  poisson_likelihood(beta = beta, y = y, X = X, Z = Z, Sigma = Sigma,
-                     k = 20L, nested = FALSE, adaptive = TRUE, derivatives = derivatives)
+nll <- function(beta, derivatives) {
+  z <- poisson_likelihood(beta = beta, y = y, X = X, Z = Z, Sigma = Sigma,
+                          k = 20L, nested = FALSE, adaptive = TRUE,
+                          derivatives = derivatives)
+  quadLik::negative_log_likelihood(likelihood = z, npar = length(x = beta))
 }
-negative_log_likelihood <- function(beta) {
-  -log(x = likelihood(beta = beta, derivatives = FALSE))
-}
-gradient <- function(beta) {
-  z <- likelihood(beta = beta, derivatives = TRUE)
-  -z[2:3] / z[1L]
-}
-hessian <- function(beta) {
-  z <- likelihood(beta = beta, derivatives = TRUE)
-  score <- z[2:3] / z[1L]
-  tcrossprod(x = score) - matrix(data = z[4:7], nrow = 2L) / z[1L]
-}
-fit <- stats::nlminb(start = beta0, objective = negative_log_likelihood,
-                     gradient = gradient, hessian = hessian)
-stopifnot(fit$convergence == 0L, max(abs(x = gradient(beta = fit$par))) < 1e-5)
+fit <- stats::nlminb(
+  start = beta0,
+  objective = function(beta) nll(beta = beta, derivatives = FALSE)$value,
+  gradient = function(beta) nll(beta = beta, derivatives = TRUE)$gradient,
+  hessian = function(beta) nll(beta = beta, derivatives = TRUE)$hessian
+)
+stopifnot(fit$convergence == 0L,
+          max(abs(x = nll(beta = fit$par, derivatives = TRUE)$gradient)) < 1e-5)
 fit[c("par", "iterations", "evaluations", "message")]
 ```
 
