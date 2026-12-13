@@ -16,7 +16,7 @@ Rcpp::DataFrame time_stream(const integrand &a, const integrand &b, int level,
                             Rcpp::IntegerVector sequence, int repeats) {
   simple_mem_stack<double> mem;
   std::array<integrand const *,2> models{&a, &b};
-  std::array<gaussian::genz_keister_grid,2> grids{gaussian::genz_keister(a.n_vars(),level), gaussian::genz_keister(b.n_vars(),level)};
+  std::array<gaussian::genz_keister_grid,2> grids{gaussian::make_genz_keister_grid(a.n_vars(),level), gaussian::make_genz_keister_grid(b.n_vars(),level)};
   std::array<std::vector<double>,2> expected;
   for(size_t j = 0; j < models.size(); ++j) {
     gaussian::adaptive_problem fit(*models[j], mem);
@@ -43,7 +43,7 @@ Rcpp::DataFrame time_stream(const integrand &a, const integrand &b, int level,
       gaussian::adaptive_problem fit(model, mem);
       std::vector<double> value;
       if(method == 0) value = integrate(grids[index], fit, mem);
-      else if(method == 1) value = integrate(gaussian::genz_keister(model.n_vars(),level), fit, mem);
+      else if(method == 1) value = integrate(gaussian::make_genz_keister_grid(model.n_vars(),level), fit, mem);
       else value = integrate(*gaussian::cached_genz_keister(model.n_vars(),level), fit, mem);
       total += std::chrono::duration<double,std::micro>(clock_type::now()-start).count();
       if(value != expected[index]) Rcpp::stop("Dimension switch changed output");

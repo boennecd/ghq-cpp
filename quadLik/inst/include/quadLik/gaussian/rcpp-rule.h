@@ -5,21 +5,26 @@
 
 namespace quadLik::gaussian {
 
-// Accept one fastGHQuad rule for tensor GHQ.
-// The R list owns the numeric buffers for the duration of this call.
+inline prepared_hermite hermite_order_from_r(SEXP order) {
+  if ((TYPEOF(order) != INTSXP && TYPEOF(order) != REALSXP) ||
+      XLENGTH(order) != 1 || Rf_isObject(order) || Rf_isMatrix(order))
+    throw std::invalid_argument("Supply one positive integer order");
+  double n = Rcpp::as<double>(order);
+  if (!(n >= 1 && n <= std::numeric_limits<int>::max()) || std::floor(n) != n)
+    throw std::invalid_argument("Supply one positive integer order");
+  return hermite_rule(static_cast<int>(n));
+}
+
+/// Accept list(order = n) from an Rcpp wrapper.
 inline std::vector<double> integrate_hermite_r_rule(Rcpp::List const &input,
                                             integrand const &problem,
                                             simple_mem_stack<double> &mem,
                                             size_t target_size = default_batch_size) {
-  if(!input.containsElementNamed("x") || !input.containsElementNamed("w"))
-    throw std::invalid_argument("Supply a tensor rule with x and w");
-  SEXP nodes = input["x"], weights = input["w"];
-  if(TYPEOF(nodes) != REALSXP || TYPEOF(weights) != REALSXP ||
-     XLENGTH(nodes) == 0 || XLENGTH(nodes) != XLENGTH(weights))
-    throw std::invalid_argument("Supply double vectors x and w of equal positive length");
-  hermite_rule_view const tensor{REAL(nodes), REAL(weights), static_cast<size_t>(XLENGTH(nodes))};
-  detail::check_tensor_dimensions(tensor.n_nodes, problem.n_vars(), problem.n_out(), target_size);
-  return integrate(tensor, problem, mem, target_size);
+  if (input.size() != 1 || !input.containsElementNamed("order"))
+    throw std::invalid_argument("Supply a list with one Hermite order");
+  auto rule = hermite_order_from_r(input["order"]);
+  detail::check_tensor_dimensions(rule.n_nodes, problem.n_vars(), problem.n_out(), target_size);
+  return integrate(rule, problem, mem, target_size);
 }
 } // namespace quadLik::gaussian
 #endif
