@@ -60,7 +60,7 @@ package build tools for your platform.
 
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/quadrature-armadillo.h>
-#include <quadLik/gaussian/rcpp-rule.h>
+#include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/genz-keister.h>
 #include <quadLik/gaussian/derivative-check.h>
 
@@ -118,16 +118,15 @@ protected:
 // [[Rcpp::export(rng = false)]]
 double poisson_integral(const arma::vec &y, const arma::vec &eta,
                         const arma::mat &Z, const arma::mat &Sigma,
-                        const Rcpp::List &rule, bool adaptive) {
+                        int k, bool nested, bool adaptive) {
   quadLik::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(y, eta, Z);
   const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
   auto integrate = [&](const quadLik::integrand &model) {
-    if (rule.containsElementNamed("gk_level")) {
-      const auto level = Rcpp::as<std::size_t>(rule["gk_level"]);
-      return quadLik::integrate(quadLik::gaussian::genz_keister{level}, model, workspace)[0];
-    }
-    return quadLik::gaussian::integrate_hermite_r_rule(rule, model, workspace)[0];
+    using namespace quadLik::gaussian;
+    if (nested)
+      return quadLik::integrate(genz_keister{static_cast<std::size_t>(k)}, model, workspace)[0];
+    return quadLik::integrate(hermite{k}, model, workspace)[0];
   };
   if (adaptive) {
     const quadLik::gaussian::adaptive_problem adapted(problem, workspace);
@@ -169,10 +168,10 @@ eta <- log(x = c(0.9, 1, 1.1, 1)) - rowSums(x = (Z %*% Sigma) * Z) / 2
 `quadLik::gaussian::adaptive_problem` uses the derivatives to find the
 mode and scale the rule around it.
 
-Choose the grid and adaptation separately. For a tensor grid, pass
-`list(order = k)` to use `k` nodes per dimension.
+Choose the grid and adaptation separately. By default, `k` is the number
+of Gauss–Hermite nodes per dimension. With `nested = TRUE`, `k` is the
+Genz–Keister level.
 
-For a nested sparse grid, pass `list(gk_level = k)` to this example. The
 Genz–Keister rules extend earlier Hermite rules and share their nodes.
 The package supplies the tables and evaluates each distinct point once.
 Levels 1 through 16 use the smallest available one-dimensional rule
@@ -184,18 +183,17 @@ uses signed weights. A coarse grid can give a nonpositive likelihood
 estimate. Check convergence before taking its logarithm.
 
 ``` r
-cluster_likelihood <- function(rule, adaptive) {
+cluster_likelihood <- function(k, adaptive, nested = FALSE) {
   poisson_integral(y = y, eta = eta, Z = Z, Sigma = Sigma,
-                   rule = rule, adaptive = adaptive)
+                   k = k, nested = nested, adaptive = adaptive)
 }
-tensor8 <- list(order = 8L)
 data.frame(
   grid = rep(x = c("Tensor", "Genz–Keister"), each = 2L),
   adaptive = rep(x = c(FALSE, TRUE), times = 2L),
-  likelihood = c(cluster_likelihood(rule = tensor8, adaptive = FALSE),
-                 cluster_likelihood(rule = tensor8, adaptive = TRUE),
-                 cluster_likelihood(rule = list(gk_level = 8L), adaptive = FALSE),
-                 cluster_likelihood(rule = list(gk_level = 8L), adaptive = TRUE))
+  likelihood = c(cluster_likelihood(k = 8L, adaptive = FALSE),
+                 cluster_likelihood(k = 8L, adaptive = TRUE),
+                 cluster_likelihood(k = 8L, nested = TRUE, adaptive = FALSE),
+                 cluster_likelihood(k = 8L, nested = TRUE, adaptive = TRUE))
 )
 ```
 
@@ -236,10 +234,10 @@ comparing errors for smaller rules.
 
 ``` r
 reference <- cluster_likelihood(
-  rule = list(order = 64L), adaptive = TRUE
+  k = 64L, adaptive = TRUE
 )
 reference_check <- cluster_likelihood(
-  rule = list(order = 80L), adaptive = FALSE
+  k = 80L, adaptive = FALSE
 )
 stopifnot(abs(x = reference - reference_check) < 1e-12)
 ```
@@ -277,9 +275,8 @@ reports its discrepancy on refinement.
 median of ten calls. Timing includes the R call, covariance setup, grid
 traversal, and mode finding for adaptive quadrature. The Genz–Keister
 timing includes preparation on every call. For repeated calls, keep the
-grid as shown below. Generate the one-dimensional rules before timing.
-Use the horizontal axis to compare accuracy at a given runtime. Points
-at the reference discrepancy are unresolved.
+grid as shown below. Use the horizontal axis to compare accuracy at a
+given runtime. Points at the reference discrepancy are unresolved.
 
 ``` r
 settings <- expand.grid(grid = c("Tensor", "Genz–Keister"), adaptive = c(FALSE, TRUE),
@@ -289,11 +286,10 @@ resolution <- max(abs(x = reference - reference_check),
 measure_setting <- function(grid, adaptive) {
   orders <- if (grid == "Tensor") c(2L, 4L, 8L, 16L, 32L) else c(2L, 4L, 6L, 8L, 12L)
   vapply(X = orders, FUN.VALUE = c(us = 0, error = 0), FUN = function(k) {
-    rule <- switch(grid, Tensor = list(order = k),
-                   list(gk_level = k))
-    value <- cluster_likelihood(rule = rule, adaptive = adaptive)
+    nested <- grid == "Genz–Keister"
+    value <- cluster_likelihood(k = k, adaptive = adaptive, nested = nested)
     timing <- microbenchmark::microbenchmark(
-      cluster_likelihood(rule = rule, adaptive = adaptive), times = 10L)
+      cluster_likelihood(k = k, adaptive = adaptive, nested = nested), times = 10L)
     c(us = median(x = timing$time) / 1e3, error = abs(x = value - reference))
   })
 }
@@ -331,22 +327,21 @@ derivatives in column order of the offset matrix.
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/gaussian/genz-keister-cache.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
-#include <quadLik/gaussian/rcpp-rule.h>
+#include <quadLik/gaussian/hermite.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
 // [[Rcpp::export(rng = false)]]
 std::vector<double> logit_example(const arma::mat &eta, const arma::mat &Sigma,
-                                  const arma::uvec &category, Rcpp::List rule) {
+                                  const arma::uvec &category, int k, bool nested) {
   quadLik::simple_mem_stack<double> mem;
   quadLik::mixed_mult_logit_term<true> term(eta, category);
   quadLik::gaussian::rescale_problem<> model(Sigma, term);
   quadLik::gaussian::adaptive_problem adapted(model, mem);
-  if (rule.containsElementNamed("gk_level")) {
-    const auto level = Rcpp::as<std::size_t>(rule["gk_level"]);
-    return quadLik::integrate(quadLik::gaussian::genz_keister_cached{level}, adapted, mem);
-  }
-  return quadLik::gaussian::integrate_hermite_r_rule(rule, adapted, mem);
+  using namespace quadLik::gaussian;
+  if (nested)
+    return quadLik::integrate(genz_keister_cached{static_cast<std::size_t>(k)}, adapted, mem);
+  return quadLik::integrate(hermite{k}, adapted, mem);
 }
 ```
 
@@ -359,8 +354,8 @@ covariance <- diag(x = c(1, 1, 1, 0.2, 0.15))
 covariance[1:3, 1:3] <- matrix(data = c(1.072, 0.761, -0.920,
                                         0.761, 3.421, -1.563,
                                        -0.920, -1.563, 2.445), nrow = 3L)
-fit_logit <- function(rule) {
-  logit_example(eta = offsets, Sigma = covariance, category = 0:3, rule = rule)
+fit_logit <- function(k, nested = FALSE) {
+  logit_example(eta = offsets, Sigma = covariance, category = 0:3, k = k, nested = nested)
 }
 ```
 
@@ -370,24 +365,20 @@ that meets the target. The accuracy sweep prepares the one-dimensional
 tensor rules and warms the Genz–Keister cache before timing.
 
 ``` r
-reference13 <- fit_logit(rule = list(order = 13L))
-reference15 <- fit_logit(rule = list(order = 15L))
+reference13 <- fit_logit(k = 13L)
+reference15 <- fit_logit(k = 15L)
 target <- 1e-7
 stopifnot(max(abs(x = reference15[-1L] - reference13[-1L])) < target / 100)
-gradient_error <- function(rule) {
-  max(abs(x = fit_logit(rule = rule)[-1L] - reference15[-1L]))
+gradient_error <- function(k, nested = FALSE) {
+  max(abs(x = fit_logit(k = k, nested = nested)[-1L] - reference15[-1L]))
 }
-tensor_rules <- lapply(X = 1:7, FUN = function(k) list(order = k))
-nested_rules <- lapply(X = 1:7, FUN = function(i) list(gk_level = i))
-tensor_errors <- vapply(X = tensor_rules, FUN = gradient_error, FUN.VALUE = 0.)
-nested_errors <- vapply(X = nested_rules, FUN = gradient_error, FUN.VALUE = 0.)
+tensor_errors <- vapply(X = 1:7, FUN = gradient_error, FUN.VALUE = 0.)
+nested_errors <- vapply(X = 1:7, FUN = gradient_error, FUN.VALUE = 0., nested = TRUE)
 order <- which(tensor_errors < target)[1L]
 level <- which(nested_errors < target)[1L]
 stopifnot(!is.na(order), level == 7L)
-tensor_rule <- tensor_rules[[order]]
-nested_rule <- nested_rules[[level]]
 logit_times <- microbenchmark::microbenchmark(
-  tensor = fit_logit(rule = tensor_rule), nested = fit_logit(rule = nested_rule), times = 31L)
+  tensor = fit_logit(k = order), nested = fit_logit(k = level, nested = TRUE), times = 31L)
 logit_us <- vapply(X = c("tensor", "nested"), FUN.VALUE = 0., FUN = function(method) {
   median(x = logit_times$time[logit_times$expr == method]) / 1e3
 })
@@ -397,11 +388,11 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  2387.353
-    ## 2 Genz–Keister              7   2033       4.850810e-08   390.351
+    ## 1       Tensor              6   7776       9.992947e-08  1271.443
+    ## 2 Genz–Keister              7   2033       4.850810e-08   348.999
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
-per call and tensor visits 7,776. At this accuracy, Genz–Keister was 6.1
+per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.6
 times as fast in this run. The [five-model
 benchmark](benchmark/README.md) also compares other orders and includes
 grid construction.
