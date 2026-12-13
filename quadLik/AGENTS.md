@@ -74,3 +74,9 @@
 
 - Derive the Hermite rules from the orthonormal recurrence. Generate the
   tables with `tools/generate-hermite.cpp` when the solver changes.
+
+## Installed guide
+
+Run the [fresh-agent regression](../AGENTS.md#test-the-installed-guide-with-a-fresh-agent)
+when requested or when a change can affect custom likelihoods or the installed guide.
+Keep the question and acceptance criteria outside the installed package.

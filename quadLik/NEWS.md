@@ -1,5 +1,9 @@
 # quadLik 0.1.0
 
+- Find the guide for coding agents with `system.file("AGENTS.md", package = "quadLik")`.
+  It shows how to reduce the integration dimension and check likelihood
+  derivatives for fixed effects and a full covariance matrix.
+
 - Replace `mixed_probit_example()`, `mixed_mult_logit_n_probit_term()` and
   `mixed_probit_term` with `mixed_weibull_example()`,
   `mixed_mult_logit_n_weibull_term()` and `mixed_weibull_term`. Supply one
