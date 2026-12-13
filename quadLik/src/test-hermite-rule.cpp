@@ -12,10 +12,9 @@ void check_hermite_rule(int order) {
   auto const rule = quadLik::gaussian::hermite_rule(order);
   expect_true(rule.n_nodes == static_cast<std::size_t>(order));
 
-  // Normalize each contribution by Gamma(k + 1/2), the exact moment
-  // of degree 2k. Updating the ratio avoids forming large powers.
+  // For Z standard normal, E[Z^(2k)] = (2k - 1) E[Z^(2k-2)].
+  // Normalize at each step to avoid forming large powers.
   std::vector<long double> moments(order, 0);
-  long double const mass = std::sqrt(std::acos(-1.L));
   for (int i = 0; i < order; ++i) {
     CATCH_CAPTURE(i);
     long double const x = rule.nodes[i];
@@ -26,10 +25,10 @@ void check_hermite_rule(int order) {
     if (i > 0)
       expect_true(rule.nodes[i - 1] < x);
 
-    long double term = rule.weights[i] / mass;
+    long double term = rule.weights[i];
     moments[0] += term;
     for (int k = 1; k < order; ++k) {
-      term *= x * x / (k - 0.5L);
+      term *= x * x / (2 * k - 1);
       moments[k] += term;
     }
   }
@@ -49,7 +48,7 @@ context("Gauss-Hermite rules") {
   }
 
   test_that("the one-dimensional Gaussian integral converges with order") {
-    long double const exact = std::sqrt(std::acos(-1.L) / 2);
+    long double const exact = 1 / std::sqrt(2.L);
     long double previous = std::numeric_limits<long double>::infinity();
     for (int order : {1, 2, 4, 8, 16, 32, 64, 65, 96}) {
       CATCH_CAPTURE(order);
@@ -57,7 +56,7 @@ context("Gauss-Hermite rules") {
       long double value = 0;
       for (std::size_t i = 0; i < rule.n_nodes; ++i) {
         long double const x = rule.nodes[i];
-        value += rule.weights[i] * std::exp(-x * x);
+        value += rule.weights[i] * std::exp(-x * x / 2);
       }
       long double const error = std::abs(value - exact);
       expect_true(error <= previous + 8 * std::numeric_limits<double>::epsilon());

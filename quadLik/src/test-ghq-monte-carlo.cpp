@@ -44,19 +44,19 @@ struct hermite_rule {
   explicit hermite_rule(arma::uword order) {
     if(order == 1) {
       nodes.zeros(1);
-      weights = {std::sqrt(arma::datum::pi)};
+      weights = {1.};
       return;
     }
-    // The Golub-Welsch construction for the weight function exp(-x^2).
+    // Independent dense eigensolve for the standard normal measure.
     arma::vec off_diagonal(order - 1);
     for(arma::uword i = 0; i < order - 1; ++i)
-      off_diagonal[i] = std::sqrt((i + 1) / 2.0);
+      off_diagonal[i] = std::sqrt(i + 1.);
     arma::mat const jacobi = arma::diagmat(off_diagonal, 1) +
                             arma::diagmat(off_diagonal, -1);
     arma::mat eigenvectors;
     if(!arma::eig_sym(nodes, eigenvectors, jacobi))
       throw std::runtime_error("Gauss-Hermite eigendecomposition failed");
-    weights = std::sqrt(arma::datum::pi) * arma::square(eigenvectors.row(0).t());
+    weights = arma::square(eigenvectors.row(0).t());
   }
 
   quadLik::gaussian::detail::hermite_rule_view data() const {

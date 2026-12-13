@@ -264,7 +264,7 @@ data.frame(reference, refinement_gap = abs(reference - reference_check),
 ```
 
     ##     reference refinement_gap monte_carlo        mc_se difference_in_se
-    ## 1 0.003905018   3.946496e-17 0.003903462 3.130707e-06       -0.4970456
+    ## 1 0.003905018   2.558717e-17 0.003903462 3.130707e-06       -0.4970456
 
 The two million independent draws check the scale of the reference. The
 Monte Carlo uncertainty exceeds the differences between the most
@@ -388,11 +388,11 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1271.443
-    ## 2 Genz–Keister              7   2033       4.850810e-08   348.999
+    ## 1       Tensor              6   7776       9.992947e-08  1360.014
+    ## 2 Genz–Keister              7   2033       4.850810e-08   280.478
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
-per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.6
+per call and tensor visits 7,776. At this accuracy, Genz–Keister was 4.8
 times as fast in this run. The [five-model
 benchmark](benchmark/README.md) also compares other orders and includes
 grid construction.
@@ -432,13 +432,35 @@ For an Armadillo result, call
 `quadLik::gaussian::integrate_hermite(15, problem, workspace)` from
 `<quadLik/gaussian/hermite-armadillo.h>`.
 
+### Standard normal convention
+
+Both Hermite and Genz–Keister rules integrate under a standard normal
+distribution before covariance transformations or adaptation. In R and
+C++, `hermite_rule` returns the one-dimensional nodes and probability
+weights for $Z \sim N(0,1)$. Use them directly to approximate $E[f(Z)]$.
+
+``` r
+rule3 <- quadLik::hermite_rule(order = 3L)
+c(mass = sum(rule3$w), second = sum(rule3$w * rule3$x^2),
+  fourth = sum(rule3$w * rule3$x^4))
+```
+
+    ##   mass second fourth
+    ##      1      1      3
+
+The three nodes are $-\sqrt{3}, 0, \sqrt{3}$ and the weights are
+$1/6, 2/3, 1/6$. A classical Hermite table for $\exp(-t^2)$ uses a
+different scale. Its nodes $t_i$ and weights $a_i$ correspond to
+$x_i = \sqrt{2}t_i$ and $w_i = a_i/\sqrt{\pi}$ in this package. If you
+previously applied this conversion to the output of `hermite_rule`,
+remove it. Calls to `integrate()` already compute normal expectations.
+
 ### Prepare a rule for repeated calls
 
-Call `quadLik::gaussian::hermite_rule(order)` for a rule with weight
-function $\exp(-x^2)$. Orders 1 through 64 use tables. Larger orders
-share an immutable cached rule for the lifetime of the loaded library.
-The `integrate()` function scales the rule for a standard normal
-distribution and uses the same rule for each dimension.
+Use `auto rule = quadLik::gaussian::hermite_rule(order);` to prepare a
+tensor rule. Pass it to `quadLik::integrate(rule, problem, workspace)`.
+Orders 1 through 64 use tables. Larger orders share an immutable cached
+rule for the lifetime of the loaded library.
 
 For repeated Genz–Keister integrations, prepare the grid once. Reuse it
 for problems of the same dimension. Each problem can use its own mode

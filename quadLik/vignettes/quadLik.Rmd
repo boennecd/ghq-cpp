@@ -461,13 +461,32 @@ For an Armadillo result, call
 `quadLik::gaussian::integrate_hermite(15, problem, workspace)` from
 `<quadLik/gaussian/hermite-armadillo.h>`.
 
+### Standard normal convention
+
+Both Hermite and Genz–Keister rules integrate under a standard normal
+distribution before covariance transformations or adaptation. In R and C++,
+`hermite_rule` returns the one-dimensional nodes and probability weights
+for $Z \sim N(0,1)$. Use them directly to approximate $E[f(Z)]$.
+
+```{r normal-moments, purl = FALSE}
+rule3 <- quadLik::hermite_rule(order = 3L)
+c(mass = sum(rule3$w), second = sum(rule3$w * rule3$x^2),
+  fourth = sum(rule3$w * rule3$x^4))
+```
+
+The three nodes are $-\sqrt{3}, 0, \sqrt{3}$ and the weights are
+$1/6, 2/3, 1/6$. A classical Hermite table for $\exp(-t^2)$ uses a
+different scale. Its nodes $t_i$ and weights $a_i$ correspond to
+$x_i = \sqrt{2}t_i$ and $w_i = a_i/\sqrt{\pi}$ in this package.
+If you previously applied this conversion to the output of `hermite_rule`,
+remove it. Calls to `integrate()` already compute normal expectations.
+
 ### Prepare a rule for repeated calls
 
-Call `quadLik::gaussian::hermite_rule(order)` for a rule with weight function
-$\exp(-x^2)$. Orders 1 through 64 use tables. Larger orders share an
-immutable cached rule for the lifetime of the loaded library.
-The `integrate()` function scales the rule for a standard normal distribution
-and uses the same rule for each dimension.
+Use `auto rule = quadLik::gaussian::hermite_rule(order);` to prepare a
+tensor rule. Pass it to `quadLik::integrate(rule, problem, workspace)`.
+Orders 1 through 64 use tables. Larger orders share an immutable cached
+rule for the lifetime of the loaded library.
 
 For repeated Genz–Keister integrations, prepare the grid once. Reuse it for
 problems of the same dimension. Each problem can use its own mode and curvature.

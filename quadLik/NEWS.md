@@ -1,5 +1,10 @@
 # quadLik 0.1.0
 
+- **Hermite normalization change.** In R and C++, `hermite_rule()` now
+  returns standard normal nodes and weights that sum to one. Remove any
+  manual multiplication of nodes by `sqrt(2)` and division of weights by
+  `sqrt(pi)`. Calls to `integrate()` already compute normal expectations.
+
 - The R integration functions now require `order`. Replace the `nodes` and
   `weights` arguments with the number of nodes per dimension. Use
   `hermite_rule(order = 16L)` to inspect a rule in R.
