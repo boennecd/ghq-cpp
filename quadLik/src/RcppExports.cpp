@@ -68,7 +68,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // mixed_mult_logit_n_weibull_term
-double mixed_mult_logit_n_weibull_term(arma::mat const& eta, arma::uvec const& which_category, arma::vec const& time, SEXP event, double const shape, arma::vec const& eta_weibull, arma::mat const& Sigma, SEXP Z, SEXP order, size_t const target_size, bool const use_adaptive);
+double mixed_mult_logit_n_weibull_term(arma::mat const& eta, arma::uvec const& which_category, arma::vec const& time, SEXP event, double const shape, arma::vec const& eta_weibull, arma::mat const& Sigma, arma::mat const& Z, SEXP order, size_t const target_size, bool const use_adaptive);
 RcppExport SEXP _quadLik_mixed_mult_logit_n_weibull_term(SEXP etaSEXP, SEXP which_categorySEXP, SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP eta_weibullSEXP, SEXP SigmaSEXP, SEXP ZSEXP, SEXP orderSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -79,7 +79,7 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double const >::type shape(shapeSEXP);
     Rcpp::traits::input_parameter< arma::vec const& >::type eta_weibull(eta_weibullSEXP);
     Rcpp::traits::input_parameter< arma::mat const& >::type Sigma(SigmaSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type Z(ZSEXP);
+    Rcpp::traits::input_parameter< arma::mat const& >::type Z(ZSEXP);
     Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
     Rcpp::traits::input_parameter< size_t const >::type target_size(target_sizeSEXP);
     Rcpp::traits::input_parameter< bool const >::type use_adaptive(use_adaptiveSEXP);
@@ -88,7 +88,7 @@ BEGIN_RCPP
 END_RCPP
 }
 // mixed_weibull_example
-double mixed_weibull_example(arma::vec const& time, SEXP event, double shape, arma::vec const& eta, SEXP Z, SEXP order, bool use_armadillo);
+double mixed_weibull_example(arma::vec const& time, SEXP event, double shape, arma::vec const& eta, arma::mat const& Z, SEXP order, bool use_armadillo);
 RcppExport SEXP _quadLik_mixed_weibull_example(SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP etaSEXP, SEXP ZSEXP, SEXP orderSEXP, SEXP use_armadilloSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
@@ -96,10 +96,26 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< SEXP >::type event(eventSEXP);
     Rcpp::traits::input_parameter< double >::type shape(shapeSEXP);
     Rcpp::traits::input_parameter< arma::vec const& >::type eta(etaSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type Z(ZSEXP);
+    Rcpp::traits::input_parameter< arma::mat const& >::type Z(ZSEXP);
     Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
     Rcpp::traits::input_parameter< bool >::type use_armadillo(use_armadilloSEXP);
     rcpp_result_gen = Rcpp::wrap(mixed_weibull_example(time, event, shape, eta, Z, order, use_armadillo));
+    return rcpp_result_gen;
+END_RCPP
+}
+// mixed_weibull_example_grad
+Rcpp::List mixed_weibull_example_grad(arma::vec const& time, SEXP event, double shape, arma::vec const& eta, arma::mat const& Z, SEXP order, bool use_armadillo);
+RcppExport SEXP _quadLik_mixed_weibull_example_grad(SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP etaSEXP, SEXP ZSEXP, SEXP orderSEXP, SEXP use_armadilloSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< arma::vec const& >::type time(timeSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type event(eventSEXP);
+    Rcpp::traits::input_parameter< double >::type shape(shapeSEXP);
+    Rcpp::traits::input_parameter< arma::vec const& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< arma::mat const& >::type Z(ZSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_armadillo(use_armadilloSEXP);
+    rcpp_result_gen = Rcpp::wrap(mixed_weibull_example_grad(time, event, shape, eta, Z, order, use_armadillo));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -113,6 +129,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_quadLik_mixed_mult_logit_term_grad", (DL_FUNC) &_quadLik_mixed_mult_logit_term_grad, 6},
     {"_quadLik_mixed_mult_logit_n_weibull_term", (DL_FUNC) &_quadLik_mixed_mult_logit_n_weibull_term, 11},
     {"_quadLik_mixed_weibull_example", (DL_FUNC) &_quadLik_mixed_weibull_example, 7},
+    {"_quadLik_mixed_weibull_example_grad", (DL_FUNC) &_quadLik_mixed_weibull_example_grad, 7},
     {"run_testthat_tests", (DL_FUNC) &run_testthat_tests, 1},
     {NULL, NULL, 0}
 };

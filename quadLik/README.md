@@ -571,13 +571,32 @@ once over the shared random effects.
 
 ``` r
 Z_weibull <- rbind(c(0.3, 0.3, 0.3), c(-0.2, 0, 0.2))
-quadLik::mixed_weibull_example(
-  time = c(0.7, 1.1, 0.9), event = c(TRUE, FALSE, TRUE), shape = 1.3,
+fit_weibull <- quadLik::mixed_weibull_example_grad(
+  time = c(0.7, 1.1, 0.9), event = c(1, 0, 1), shape = 1.3,
   eta = c(-0.2, 0.1, 0.3), Z = Z_weibull, order = 16L, use_armadillo = TRUE
 )
+fit_weibull
 ```
 
+    ## $value
     ## [1] 0.09724727
+    ##
+    ## $eta
+    ## [1] -0.02262058  0.12458899 -0.04892689
+    ##
+    ## $shape
+    ## [1] 0.1079013
+    ##
+    ## $Z
+    ##             [,1]         [,2]        [,3]
+    ## [1,] -0.03252246 -0.014779310 -0.03011197
+    ## [2,]  0.02503397 -0.007431396 -0.01599558
+
+The `value` component is the cluster likelihood. The derivatives in
+`eta`, `shape` and `Z` have the same dimensions as their inputs. For the
+likelihood alone, call `mixed_weibull_example()` with the same
+arguments. Use a one-column matrix for `Z` when the cluster has one
+observation.
 
 Set `use_armadillo = FALSE` to use the pointer interface with the [same
 kernel](src/weibull-example.cpp). In C++, use `mixed_weibull_term<true>`

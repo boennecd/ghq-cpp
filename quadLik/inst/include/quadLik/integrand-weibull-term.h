@@ -18,7 +18,7 @@ namespace quadLik {
 template<bool comp_grad = false>
 class mixed_weibull_term final : public integrand {
   arma::vec log_ratio;
-  arma::uvec const event;
+  arma::vec const event;
   double const shape;
   arma::mat const Z;
   double log_factor = 0;
@@ -61,7 +61,7 @@ class mixed_weibull_term final : public integrand {
   }
 
 public:
-  mixed_weibull_term(arma::vec const &time, arma::uvec const &event, double shape,
+  mixed_weibull_term(arma::vec const &time, arma::vec const &event, double shape,
                      arma::vec const &eta, arma::mat const &Z):
     log_ratio(time.n_elem), event(event), shape(shape), Z(Z) {
     if(time.is_empty() || event.n_elem != time.n_elem || eta.n_elem != time.n_elem ||
@@ -72,7 +72,7 @@ public:
     if(!eta.is_finite() || !Z.is_finite())
       throw std::invalid_argument("Supply finite offsets and coefficients");
     for(size_t i = 0; i < time.n_elem; ++i) {
-      if(event[i] > 1)
+      if(event[i] != 0 && event[i] != 1)
         throw std::invalid_argument("Event indicators must be zero or one");
       double const log_time = std::log(time[i]);
       log_ratio[i] = log_time - eta[i];
@@ -85,7 +85,7 @@ public:
 
   mixed_weibull_term(double time, bool event, double shape, double eta,
                      arma::vec const &z):
-    mixed_weibull_term(arma::vec{time}, arma::uvec{arma::uword(event)},
+    mixed_weibull_term(arma::vec{time}, arma::vec{double(event)},
                        shape, arma::vec{eta}, z) {}
 
   size_t n_vars() const override { return Z.n_rows; }

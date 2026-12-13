@@ -55,61 +55,12 @@ context("Likelihood products and Gaussian transformations") {
     integrands::likelihood_product combined({&logit1, &logit2});
     gaussian::rescale_shift_problem<false> problem(Sigma, mu, combined);
 
+    std::vector<double> const point{0.185962568968534, 0.452962242998183, -0.259155992884189};
+    // Independent R reference for the shifted log likelihood.
+    expect_true(std::abs(problem.log_integrand(point.data(), mem) - (-6.05734159519078)) < 1e-8);
     auto const result = gaussian::check_adaptive_derivatives(
-      problem, {{0., 0., 0.}, {.2, .4, -.3}, {-.5, .2, .6}}, mem);
+      problem, {point, {0., 0., 0.}, {.2, .4, -.3}, {-.5, .2, .6}}, mem);
     expect_true(result.passed());
-  }
-
-  test_that("log_integrand, log_integrand_grad, and log_integrand_x works") {
-    /*
-     log_integrand <- \(x){
-     x <- crossprod(chol(Sigma), x) |> drop()
-     x <- x + m
-     exp_lp <- exp(eta + x)
-     denom <- 1 + colSums(exp_lp)
-     num <- mapply(
-     \(i, j) if(i == 1L) 1 else exp_lp[i - 1L, j], i = which_cat,
-     j = 1:NCOL(eta))
-     sum(log(num / denom))
-     }
-     set.seed(111)
-     dput(point <- runif(n, -1))
-     dput(log_integrand(point))
-     dput(numDeriv::grad(log_integrand, point))
-     dput(numDeriv::hessian(log_integrand, point))
-     */
-
-    constexpr double point[]{0.185962568968534, 0.452962242998183, -0.259155992884189},
-                     true_fn{-6.05734159519078},
-                   true_gr[]{-1.22388917566505, -1.53012665599948, 0.870035412103452},
-                 true_hess[]{-1.12007628307162, -0.742404758729616, 0.416532427824629, -0.742404758729616, -2.8290927128437, 0.351007627175719, 0.416532427824629, 0.351007627175719, -0.325157616830906};
-
-
-    simple_mem_stack<double> mem;
-    mixed_mult_logit_term<false> logit_term1(eta1, which_cat1),
-                                 logit_term2(eta2, which_cat2);
-
-    integrands::likelihood_product prob_comb({&logit_term1, &logit_term2});
-    gaussian::rescale_shift_problem<false> prob(Sigma, mu, prob_comb);
-
-    expect_true
-      (std::abs(prob.log_integrand(point, mem) - true_fn) <
-        std::abs(true_fn) * 1e-8);
-
-    {
-      double gr[n_vars];
-      expect_true
-        (std::abs(prob.log_integrand_grad(point, gr, mem) - true_fn) <
-          std::abs(true_fn) * 1e-8);
-      for(size_t i = 0; i < n_vars; ++i)
-        expect_true(std::abs(gr[i] - true_gr[i]) < std::abs(true_gr[i]) * 1e-8);
-    }
-
-    double hess[n_vars * n_vars];
-    prob.log_integrand_hess(point, hess, mem);
-    for(size_t i = 0; i < n_vars * n_vars; ++i)
-      expect_true
-      (std::abs(hess[i] - true_hess[i]) < std::abs(true_hess[i]) * 1e-8);
   }
 
   test_that("eval works and so does the gradient") {

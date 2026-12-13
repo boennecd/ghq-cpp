@@ -57,15 +57,15 @@ batch contains at least one full set of nodes.}
 
 \item{time}{Vector of positive finite observation times.}
 
-\item{event}{One indicator per time. Use TRUE or 1 for an event and
-FALSE or 0 for right censoring.}
+\item{event}{Numeric vector with one indicator per time. Use 1 for an event and
+0 for right censoring.}
 
 \item{shape}{Positive finite Weibull shape shared by all observations.}
 
 \item{eta_weibull}{Vector of Weibull log-scale offsets, one per time.}
 
 \item{Z}{Numeric matrix with one row per random effect and one column
-per observation. For one observation, you can supply a vector.}
+per observation. Use a one-column matrix for one observation.}
 }
 \value{
 A scalar approximation to the expectation.

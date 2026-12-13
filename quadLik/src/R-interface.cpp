@@ -1,4 +1,4 @@
-#include "weibull-event.h"
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/rcpp-rule.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/transform.h>
@@ -108,12 +108,12 @@ double expected_survival_term_to_R
 //'   batch contains at least one full set of nodes.
 //' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
 //' @param time Vector of positive finite observation times.
-//' @param event One indicator per time. Use TRUE or 1 for an event and
-//'   FALSE or 0 for right censoring.
+//' @param event Numeric vector with one indicator per time. Use 1 for an event and
+//'   0 for right censoring.
 //' @param shape Positive finite Weibull shape shared by all observations.
 //' @param eta_weibull Vector of Weibull log-scale offsets, one per time.
 //' @param Z Numeric matrix with one row per random effect and one column
-//'   per observation. For one observation, you can supply a vector.
+//'   per observation. Use a one-column matrix for one observation.
 //' @return A scalar approximation to the expectation.
 //'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
 //'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
@@ -184,12 +184,14 @@ double mixed_mult_logit_n_weibull_term
   (arma::mat const &eta,
    arma::uvec const &which_category, arma::vec const &time, SEXP event,
    double const shape, arma::vec const &eta_weibull,
-   arma::mat const &Sigma, SEXP Z, SEXP order,
+   arma::mat const &Sigma, arma::mat const &Z, SEXP order,
    size_t const target_size = 128, bool const use_adaptive = true){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit(eta, which_category);
-  mixed_weibull_term<false> weibull(time, observed_events(event), shape, eta_weibull, weibull_design(Z));
+  if(!Rf_isNumeric(event) && TYPEOF(event) != LGLSXP)
+    Rcpp::stop("Supply numeric or logical event indicators");
+  mixed_weibull_term<false> weibull(time, Rcpp::as<arma::vec>(event), shape, eta_weibull, Z);
   integrands::likelihood_product prob_comb({&logit, &weibull});
   gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
 

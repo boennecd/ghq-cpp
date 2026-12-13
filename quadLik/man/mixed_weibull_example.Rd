@@ -2,22 +2,33 @@
 % Please edit documentation in R/RcppExports.R
 \name{mixed_weibull_example}
 \alias{mixed_weibull_example}
+\alias{mixed_weibull_example_grad}
 \title{Integrate a Weibull Cluster Likelihood}
 \usage{
 mixed_weibull_example(time, event, shape, eta, Z, order, use_armadillo = TRUE)
+
+mixed_weibull_example_grad(
+  time,
+  event,
+  shape,
+  eta,
+  Z,
+  order,
+  use_armadillo = TRUE
+)
 }
 \arguments{
 \item{time}{Vector of positive finite observation times.}
 
-\item{event}{One indicator per time. Use TRUE or 1 for an event and
-FALSE or 0 for right censoring.}
+\item{event}{Numeric vector with one indicator per time. Use 1 for an event and
+0 for right censoring.}
 
 \item{shape}{Positive finite Weibull shape shared by all observations.}
 
 \item{eta}{Vector of finite log-scale offsets, one per time.}
 
 \item{Z}{Numeric matrix with one row per random effect and one column
-per observation. For one observation, you can supply a vector.}
+per observation. Use a one-column matrix for one observation.}
 
 \item{order}{Number of Gauss-Hermite nodes per dimension. Supply a positive integer.}
 
@@ -25,7 +36,11 @@ per observation. For one observation, you can supply a vector.}
 interfaces if TRUE. Use the pointer interfaces if FALSE.}
 }
 \value{
-The marginal likelihood of the cluster.
+\code{mixed_weibull_example()} returns the marginal cluster likelihood.
+  \code{mixed_weibull_example_grad()} returns a list with the likelihood
+  in \code{value} and its derivatives in the vector \code{eta}, scalar
+  \code{shape} and matrix \code{Z}. Each derivative has the dimensions
+  of the corresponding input.
 }
 \description{
 Compare the pointer and Armadillo interfaces on the same Weibull kernel.

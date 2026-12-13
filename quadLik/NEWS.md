@@ -5,7 +5,8 @@
   `mixed_mult_logit_n_weibull_term()` and `mixed_weibull_term`. Supply one
   time, event indicator, log-scale offset and column of `Z` per observation.
   The cluster shares a positive shape and one vector of random effects.
-  Recompile downstream C++ code.
+  Use a matrix for `Z` even for one observation. Call `mixed_weibull_example_grad()`
+  for a list with `value`, `eta`, `shape` and `Z`. Recompile downstream C++ code.
 
 - In R and C++, `hermite_rule()` returns standard normal nodes and
   probability weights that sum to one.

@@ -77,12 +77,12 @@ expected_survival_term <- function(eta, ws, M, Sigma, order, target_size = 128L,
 #'   batch contains at least one full set of nodes.
 #' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
 #' @param time Vector of positive finite observation times.
-#' @param event One indicator per time. Use TRUE or 1 for an event and
-#'   FALSE or 0 for right censoring.
+#' @param event Numeric vector with one indicator per time. Use 1 for an event and
+#'   0 for right censoring.
 #' @param shape Positive finite Weibull shape shared by all observations.
 #' @param eta_weibull Vector of Weibull log-scale offsets, one per time.
 #' @param Z Numeric matrix with one row per random effect and one column
-#'   per observation. For one observation, you can supply a vector.
+#'   per observation. Use a one-column matrix for one observation.
 #' @return A scalar approximation to the expectation.
 #'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
 #'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
@@ -117,18 +117,28 @@ mixed_mult_logit_n_weibull_term <- function(eta, which_category, time, event, sh
 #' contributions before integrating over the shared standard normal vector
 #' \eqn{U}.
 #' @param time Vector of positive finite observation times.
-#' @param event One indicator per time. Use TRUE or 1 for an event and
-#'   FALSE or 0 for right censoring.
+#' @param event Numeric vector with one indicator per time. Use 1 for an event and
+#'   0 for right censoring.
 #' @param shape Positive finite Weibull shape shared by all observations.
 #' @param eta Vector of finite log-scale offsets, one per time.
 #' @param Z Numeric matrix with one row per random effect and one column
-#'   per observation. For one observation, you can supply a vector.
+#'   per observation. Use a one-column matrix for one observation.
 #' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
 #' @param use_armadillo Use the checked Armadillo quadrature and callback
 #'   interfaces if TRUE. Use the pointer interfaces if FALSE.
-#' @return The marginal likelihood of the cluster.
+#' @return \code{mixed_weibull_example()} returns the marginal cluster likelihood.
+#'   \code{mixed_weibull_example_grad()} returns a list with the likelihood
+#'   in \code{value} and its derivatives in the vector \code{eta}, scalar
+#'   \code{shape} and matrix \code{Z}. Each derivative has the dimensions
+#'   of the corresponding input.
 #' @export
 mixed_weibull_example <- function(time, event, shape, eta, Z, order, use_armadillo = TRUE) {
     .Call(`_quadLik_mixed_weibull_example`, time, event, shape, eta, Z, order, use_armadillo)
+}
+
+#' @rdname mixed_weibull_example
+#' @export
+mixed_weibull_example_grad <- function(time, event, shape, eta, Z, order, use_armadillo = TRUE) {
+    .Call(`_quadLik_mixed_weibull_example_grad`, time, event, shape, eta, Z, order, use_armadillo)
 }
 

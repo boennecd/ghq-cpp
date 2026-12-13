@@ -11,7 +11,7 @@ auto with_model(std::string const &name, arma::mat const &eta, arma::mat const &
   arma::vec const weights(eta.n_cols, arma::fill::value(0.25));
   arma::mat const design = eta.t() / 2;
   arma::vec const times(eta.n_cols, arma::fill::value(0.8));
-  arma::uvec events(eta.n_cols, arma::fill::ones);
+  arma::vec events(eta.n_cols, arma::fill::ones);
   events[0] = 0;
   quadLik::mixed_weibull_term<true> weibull(times, events, 1.2, offsets, eta / 2);
   quadLik::mixed_mult_logit_term<true> logit(eta, categories);

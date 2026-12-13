@@ -14,7 +14,7 @@ test_that(desc = "orders are positive integer scalars", code = {
 test_that(desc = "R integration functions require order as the rule input", code = {
   for (fn in list(expected_survival_term, mixed_mult_logit_term,
                   mixed_mult_logit_term_grad, mixed_mult_logit_n_weibull_term,
-                  mixed_weibull_example)) {
+                  mixed_weibull_example, mixed_weibull_example_grad)) {
     args <- formals(fun = fn)
     expect_identical(object = args["order"], expected = alist(order = ))
     expect_false(object = any(c("nodes", "weights") %in% names(x = args)))

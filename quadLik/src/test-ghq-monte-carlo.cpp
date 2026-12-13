@@ -398,7 +398,7 @@ context("Nested Genz-Keister quadrature") {
     using namespace quadLik;
     arma::mat const eta{{0.2, -0.4}, {-0.3, 0.5}};
     arma::uvec const categories{0, 2};
-    mixed_weibull_term<> weibull(arma::vec{0.8, 1.1}, arma::uvec{1, 0}, 1.2,
+    mixed_weibull_term<> weibull(arma::vec{0.8, 1.1}, arma::vec{1, 0}, 1.2,
                                     arma::vec{-0.2, 0.1},
                                     arma::mat{{0.4, -0.12}, {-0.3, 0.2}});
     mixed_mult_logit_term<> logit(eta, categories);
@@ -429,7 +429,7 @@ context("Nested Genz-Keister quadrature") {
     arma::vec const z{0.4, -0.3}, offset{-0.5, 0.2}, weights{0.4, 0.7};
     arma::mat const design{{1., -0.5}, {0.1, 0.7}}, eta{{0.2, -0.4}, {-0.3, 0.5}};
     arma::uvec const categories{0, 2};
-    mixed_weibull_term<true> weibull(arma::vec{0.8, 1.1}, arma::uvec{1, 0}, 1.2,
+    mixed_weibull_term<true> weibull(arma::vec{0.8, 1.1}, arma::vec{1, 0}, 1.2,
                                     arma::vec{-0.2, 0.1},
                                     arma::mat{{0.4, -0.12}, {-0.3, 0.2}});
     mixed_mult_logit_term<true> logit(eta, categories);
