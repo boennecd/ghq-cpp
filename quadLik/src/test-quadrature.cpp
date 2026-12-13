@@ -59,7 +59,7 @@ context("Likelihood products and Gaussian transformations") {
     // Independent R reference for the shifted log likelihood.
     expect_true(std::abs(problem.log_integrand(point.data(), mem) - (-6.05734159519078)) < 1e-8);
     auto const result = gaussian::check_adaptive_derivatives(
-      problem, {point, {0., 0., 0.}, {.2, .4, -.3}, {-.5, .2, .6}}, mem);
+      problem, {point, {0., 0., 0.}, {.2, .4, -.3}, {-.5, .2, .6}}, mem, 0, {}, 1e-9, 1e-8);
     expect_true(result.passed());
   }
 

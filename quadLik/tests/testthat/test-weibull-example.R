@@ -63,3 +63,14 @@ test_that("Weibull inputs must match and indicators must be binary", {
     time = time, event = c(1, 0.5, 1), shape = 1.3, eta = eta, Z = Z, order = 8L
   ), regexp = "zero or one")
 })
+
+test_that("both Weibull interfaces reject zero shape and fractional order", {
+  for (armadillo in c(FALSE, TRUE)) {
+    likelihood <- function(shape, order) {
+      mixed_weibull_example(time = time, event = event, shape = shape, eta = eta,
+                             Z = Z, order = order, use_armadillo = armadillo)
+    }
+    expect_error(object = likelihood(shape = 0, order = 8L), regexp = "positive.*shape")
+    expect_error(object = likelihood(shape = 1, order = 1.5), regexp = "positive integer")
+  }
+})
