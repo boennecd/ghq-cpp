@@ -1,5 +1,4 @@
 test_that("both interfaces integrate Weibull densities and survival probabilities", {
-  rule <- fastGHQuad::gaussHermiteData(n = 24L)
   z <- c(0.25, -0.15)
   for (event in c(FALSE, TRUE)) {
     reference <- function(u) {
@@ -13,10 +12,10 @@ test_that("both interfaces integrate Weibull densities and survival probabilitie
     }
     expected <- integrate(f = reference, lower = -10, upper = 10,
                           rel.tol = 1e-12)$value
-    for (armadillo in c(FALSE, TRUE)) {
+    for (order in c(24L, 65L)) for (armadillo in c(FALSE, TRUE)) {
       value <- mixed_weibull_example(time = 0.8, event = event, shape = 1.2,
-                                     eta = -0.4, z = z, nodes = rule$x,
-                                     weights = rule$w, use_armadillo = armadillo)
+                                     eta = -0.4, z = z, order = order,
+                                     use_armadillo = armadillo)
       expect_equal(object = value, expected = expected, tolerance = 1e-10)
     }
   }
@@ -24,29 +23,28 @@ test_that("both interfaces integrate Weibull densities and survival probabilitie
 
 test_that("invalid observations and tensor rules fail before integration", {
   for (armadillo in c(FALSE, TRUE)) {
-    check <- function(time, event, shape, weights) {
+    check <- function(time, event, shape, order) {
       mixed_weibull_example(time = time, event = event, shape = shape, eta = 0,
-                            z = 1, nodes = 0, weights = weights,
+                            z = 1, order = order,
                             use_armadillo = armadillo)
     }
-    expect_error(object = check(time = 0, event = TRUE, shape = 1, weights = 1),
+    expect_error(object = check(time = 0, event = TRUE, shape = 1, order = 1L),
                  regexp = "positive finite")
-    expect_error(object = check(time = 1, event = TRUE, shape = Inf, weights = 1),
+    expect_error(object = check(time = 1, event = TRUE, shape = Inf, order = 1L),
                  regexp = "positive finite")
-    expect_error(object = check(time = 1, event = NA, shape = 1, weights = 1),
+    expect_error(object = check(time = 1, event = NA, shape = 1, order = 1L),
                  regexp = "nonmissing")
-    expect_error(object = check(time = 1, event = TRUE, shape = 1, weights = numeric()),
-                 regexp = "one weight per node")
+    expect_error(object = check(time = 1, event = TRUE, shape = 1, order = 0L),
+                 regexp = "positive integer")
   }
 })
 
 test_that("a constant Weibull term factors out of the joint likelihood", {
-  rule <- fastGHQuad::gaussHermiteData(n = 20L)
   for (adaptive in c(FALSE, TRUE)) {
     value <- mixed_mult_logit_n_weibull_term(
       eta = matrix(data = 0), which_category = 0L, time = 0.8, event = FALSE,
       shape = 1.2, eta_weibull = 0, Sigma = matrix(data = 1), z = 0,
-      weights = rule$w, nodes = rule$x, use_adaptive = adaptive
+      weights = rule$w, order = order, use_adaptive = adaptive
     )
     # Symmetry gives a marginal logit probability of one half.
     expect_equal(object = value, expected = 0.5 * exp(x = -0.8^1.2),

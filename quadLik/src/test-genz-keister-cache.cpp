@@ -11,7 +11,7 @@ context("Concurrent Genz-Keister cache") {
     expect_true(first != gaussian::cached_genz_keister(3, 5, 7));
     gaussian::clear_genz_keister_cache();
     expect_true(first != gaussian::cached_genz_keister(3, 5));
-    expect_true(first->n_points() == gaussian::genz_keister(3, 5).n_points());
+    expect_true(first->n_points() == gaussian::make_genz_keister_grid(3, 5).n_points());
 
     gaussian::detail::gk_cache small(1000);
     gaussian::detail::gk_cache::local_hits last;

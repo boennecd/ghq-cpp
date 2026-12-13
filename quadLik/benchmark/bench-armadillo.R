@@ -63,9 +63,7 @@ double bench_calls(std::string method, int n_points, int repetitions) {
   armadillo_problem const armadillo;
   arma::mat points = arma::linspace<arma::vec>(-1, 1, n_points);
   arma::mat out(n_points, 1);
-  arma::vec const nodes{-1 / std::sqrt(2.), 1 / std::sqrt(2.)};
-  arma::vec const weights(2, arma::fill::value(std::sqrt(arma::datum::pi) / 2));
-  quadLik::gaussian::hermite_rule_view const rule{nodes.memptr(), weights.memptr(), nodes.n_elem};
+  auto const rule = quadLik::gaussian::hermite_rule(2);
 
   if(method == "ghq_pointer")
     return time_calls([&](int) {
@@ -76,7 +74,7 @@ double bench_calls(std::string method, int n_points, int repetitions) {
 
   if(method == "ghq_armadillo")
     return time_calls([&](int) {
-      return quadLik::gaussian::integrate_hermite(nodes, weights, armadillo, mem)(0);
+      return quadLik::gaussian::integrate_hermite(rule, armadillo, mem)(0);
     }, repetitions, 2. * repetitions);
 
   // Change one input each time so the compiler cannot hoist the evaluation.

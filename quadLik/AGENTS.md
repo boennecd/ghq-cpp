@@ -59,3 +59,8 @@
 
 - The repository uses GNU GPL version 3 or later. The R package declares
   `GPL (>= 3)` in `DESCRIPTION`.
+
+## Hermite rules
+
+- Derive the Hermite rules from the orthonormal recurrence. Generate the
+  tables with `tools/generate-hermite.cpp` when the solver changes.

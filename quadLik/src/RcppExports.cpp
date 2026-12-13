@@ -11,58 +11,65 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// hermite_rule_to_R
+Rcpp::List hermite_rule_to_R(SEXP order);
+RcppExport SEXP _quadLik_hermite_rule_to_R(SEXP orderSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
+    rcpp_result_gen = Rcpp::wrap(hermite_rule_to_R(order));
+    return rcpp_result_gen;
+END_RCPP
+}
 // expected_survival_term_to_R
-double expected_survival_term_to_R(arma::vec const& eta, arma::vec const& ws, arma::mat const& M, arma::mat const& Sigma, arma::vec const& weights, arma::vec const& nodes, size_t const target_size, bool const use_adaptive);
-RcppExport SEXP _quadLik_expected_survival_term_to_R(SEXP etaSEXP, SEXP wsSEXP, SEXP MSEXP, SEXP SigmaSEXP, SEXP weightsSEXP, SEXP nodesSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
+double expected_survival_term_to_R(arma::vec const& eta, arma::vec const& ws, arma::mat const& M, arma::mat const& Sigma, SEXP order, size_t const target_size, bool const use_adaptive);
+RcppExport SEXP _quadLik_expected_survival_term_to_R(SEXP etaSEXP, SEXP wsSEXP, SEXP MSEXP, SEXP SigmaSEXP, SEXP orderSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< arma::vec const& >::type eta(etaSEXP);
     Rcpp::traits::input_parameter< arma::vec const& >::type ws(wsSEXP);
     Rcpp::traits::input_parameter< arma::mat const& >::type M(MSEXP);
     Rcpp::traits::input_parameter< arma::mat const& >::type Sigma(SigmaSEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type weights(weightsSEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type nodes(nodesSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
     Rcpp::traits::input_parameter< size_t const >::type target_size(target_sizeSEXP);
     Rcpp::traits::input_parameter< bool const >::type use_adaptive(use_adaptiveSEXP);
-    rcpp_result_gen = Rcpp::wrap(expected_survival_term_to_R(eta, ws, M, Sigma, weights, nodes, target_size, use_adaptive));
+    rcpp_result_gen = Rcpp::wrap(expected_survival_term_to_R(eta, ws, M, Sigma, order, target_size, use_adaptive));
     return rcpp_result_gen;
 END_RCPP
 }
 // mixed_mult_logit_term_to_R
-double mixed_mult_logit_term_to_R(arma::mat const& eta, arma::mat const& Sigma, arma::uvec const& which_category, arma::vec const& weights, arma::vec const& nodes, size_t const target_size, bool const use_adaptive);
-RcppExport SEXP _quadLik_mixed_mult_logit_term_to_R(SEXP etaSEXP, SEXP SigmaSEXP, SEXP which_categorySEXP, SEXP weightsSEXP, SEXP nodesSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
+double mixed_mult_logit_term_to_R(arma::mat const& eta, arma::mat const& Sigma, arma::uvec const& which_category, SEXP order, size_t const target_size, bool const use_adaptive);
+RcppExport SEXP _quadLik_mixed_mult_logit_term_to_R(SEXP etaSEXP, SEXP SigmaSEXP, SEXP which_categorySEXP, SEXP orderSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< arma::mat const& >::type eta(etaSEXP);
     Rcpp::traits::input_parameter< arma::mat const& >::type Sigma(SigmaSEXP);
     Rcpp::traits::input_parameter< arma::uvec const& >::type which_category(which_categorySEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type weights(weightsSEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type nodes(nodesSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
     Rcpp::traits::input_parameter< size_t const >::type target_size(target_sizeSEXP);
     Rcpp::traits::input_parameter< bool const >::type use_adaptive(use_adaptiveSEXP);
-    rcpp_result_gen = Rcpp::wrap(mixed_mult_logit_term_to_R(eta, Sigma, which_category, weights, nodes, target_size, use_adaptive));
+    rcpp_result_gen = Rcpp::wrap(mixed_mult_logit_term_to_R(eta, Sigma, which_category, order, target_size, use_adaptive));
     return rcpp_result_gen;
 END_RCPP
 }
 // mixed_mult_logit_term_grad
-Rcpp::NumericVector mixed_mult_logit_term_grad(arma::mat const& eta, arma::mat const& Sigma, arma::uvec const& which_category, arma::vec const& weights, arma::vec const& nodes, size_t const target_size, bool const use_adaptive);
-RcppExport SEXP _quadLik_mixed_mult_logit_term_grad(SEXP etaSEXP, SEXP SigmaSEXP, SEXP which_categorySEXP, SEXP weightsSEXP, SEXP nodesSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
+Rcpp::NumericVector mixed_mult_logit_term_grad(arma::mat const& eta, arma::mat const& Sigma, arma::uvec const& which_category, SEXP order, size_t const target_size, bool const use_adaptive);
+RcppExport SEXP _quadLik_mixed_mult_logit_term_grad(SEXP etaSEXP, SEXP SigmaSEXP, SEXP which_categorySEXP, SEXP orderSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< arma::mat const& >::type eta(etaSEXP);
     Rcpp::traits::input_parameter< arma::mat const& >::type Sigma(SigmaSEXP);
     Rcpp::traits::input_parameter< arma::uvec const& >::type which_category(which_categorySEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type weights(weightsSEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type nodes(nodesSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
     Rcpp::traits::input_parameter< size_t const >::type target_size(target_sizeSEXP);
     Rcpp::traits::input_parameter< bool const >::type use_adaptive(use_adaptiveSEXP);
-    rcpp_result_gen = Rcpp::wrap(mixed_mult_logit_term_grad(eta, Sigma, which_category, weights, nodes, target_size, use_adaptive));
+    rcpp_result_gen = Rcpp::wrap(mixed_mult_logit_term_grad(eta, Sigma, which_category, order, target_size, use_adaptive));
     return rcpp_result_gen;
 END_RCPP
 }
 // mixed_mult_logit_n_weibull_term
-double mixed_mult_logit_n_weibull_term(arma::mat const& eta, arma::uvec const& which_category, double const time, Rcpp::LogicalVector const& event, double const shape, double const eta_weibull, arma::mat const& Sigma, arma::vec const& z, arma::vec const& weights, arma::vec const& nodes, size_t const target_size, bool const use_adaptive);
-RcppExport SEXP _quadLik_mixed_mult_logit_n_weibull_term(SEXP etaSEXP, SEXP which_categorySEXP, SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP eta_weibullSEXP, SEXP SigmaSEXP, SEXP zSEXP, SEXP weightsSEXP, SEXP nodesSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
+double mixed_mult_logit_n_weibull_term(arma::mat const& eta, arma::uvec const& which_category, double const time, Rcpp::LogicalVector const& event, double const shape, double const eta_weibull, arma::mat const& Sigma, arma::vec const& z, SEXP order, size_t const target_size, bool const use_adaptive);
+RcppExport SEXP _quadLik_mixed_mult_logit_n_weibull_term(SEXP etaSEXP, SEXP which_categorySEXP, SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP eta_weibullSEXP, SEXP SigmaSEXP, SEXP zSEXP, SEXP orderSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< arma::mat const& >::type eta(etaSEXP);
@@ -73,17 +80,16 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double const >::type eta_weibull(eta_weibullSEXP);
     Rcpp::traits::input_parameter< arma::mat const& >::type Sigma(SigmaSEXP);
     Rcpp::traits::input_parameter< arma::vec const& >::type z(zSEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type weights(weightsSEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type nodes(nodesSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
     Rcpp::traits::input_parameter< size_t const >::type target_size(target_sizeSEXP);
     Rcpp::traits::input_parameter< bool const >::type use_adaptive(use_adaptiveSEXP);
-    rcpp_result_gen = Rcpp::wrap(mixed_mult_logit_n_weibull_term(eta, which_category, time, event, shape, eta_weibull, Sigma, z, weights, nodes, target_size, use_adaptive));
+    rcpp_result_gen = Rcpp::wrap(mixed_mult_logit_n_weibull_term(eta, which_category, time, event, shape, eta_weibull, Sigma, z, order, target_size, use_adaptive));
     return rcpp_result_gen;
 END_RCPP
 }
 // mixed_weibull_example
-double mixed_weibull_example(double time, Rcpp::LogicalVector const& event, double shape, double eta, arma::vec const& z, arma::vec const& nodes, arma::vec const& weights, bool use_armadillo);
-RcppExport SEXP _quadLik_mixed_weibull_example(SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP etaSEXP, SEXP zSEXP, SEXP nodesSEXP, SEXP weightsSEXP, SEXP use_armadilloSEXP) {
+double mixed_weibull_example(double time, Rcpp::LogicalVector const& event, double shape, double eta, arma::vec const& z, SEXP order, bool use_armadillo);
+RcppExport SEXP _quadLik_mixed_weibull_example(SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP etaSEXP, SEXP zSEXP, SEXP orderSEXP, SEXP use_armadilloSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< double >::type time(timeSEXP);
@@ -91,10 +97,9 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type shape(shapeSEXP);
     Rcpp::traits::input_parameter< double >::type eta(etaSEXP);
     Rcpp::traits::input_parameter< arma::vec const& >::type z(zSEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type nodes(nodesSEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type weights(weightsSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
     Rcpp::traits::input_parameter< bool >::type use_armadillo(use_armadilloSEXP);
-    rcpp_result_gen = Rcpp::wrap(mixed_weibull_example(time, event, shape, eta, z, nodes, weights, use_armadillo));
+    rcpp_result_gen = Rcpp::wrap(mixed_weibull_example(time, event, shape, eta, z, order, use_armadillo));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -102,11 +107,12 @@ END_RCPP
 RcppExport SEXP run_testthat_tests(SEXP);
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_quadLik_expected_survival_term_to_R", (DL_FUNC) &_quadLik_expected_survival_term_to_R, 8},
-    {"_quadLik_mixed_mult_logit_term_to_R", (DL_FUNC) &_quadLik_mixed_mult_logit_term_to_R, 7},
-    {"_quadLik_mixed_mult_logit_term_grad", (DL_FUNC) &_quadLik_mixed_mult_logit_term_grad, 7},
-    {"_quadLik_mixed_mult_logit_n_weibull_term", (DL_FUNC) &_quadLik_mixed_mult_logit_n_weibull_term, 12},
-    {"_quadLik_mixed_weibull_example", (DL_FUNC) &_quadLik_mixed_weibull_example, 8},
+    {"_quadLik_hermite_rule_to_R", (DL_FUNC) &_quadLik_hermite_rule_to_R, 1},
+    {"_quadLik_expected_survival_term_to_R", (DL_FUNC) &_quadLik_expected_survival_term_to_R, 7},
+    {"_quadLik_mixed_mult_logit_term_to_R", (DL_FUNC) &_quadLik_mixed_mult_logit_term_to_R, 6},
+    {"_quadLik_mixed_mult_logit_term_grad", (DL_FUNC) &_quadLik_mixed_mult_logit_term_grad, 6},
+    {"_quadLik_mixed_mult_logit_n_weibull_term", (DL_FUNC) &_quadLik_mixed_mult_logit_n_weibull_term, 11},
+    {"_quadLik_mixed_weibull_example", (DL_FUNC) &_quadLik_mixed_weibull_example, 7},
     {"run_testthat_tests", (DL_FUNC) &run_testthat_tests, 1},
     {NULL, NULL, 0}
 };

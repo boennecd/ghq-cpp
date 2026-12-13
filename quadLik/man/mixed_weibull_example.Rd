@@ -4,16 +4,7 @@
 \alias{mixed_weibull_example}
 \title{Integrate a Conditional Weibull Likelihood}
 \usage{
-mixed_weibull_example(
-  time,
-  event,
-  shape,
-  eta,
-  z,
-  nodes,
-  weights,
-  use_armadillo
-)
+mixed_weibull_example(time, event, shape, eta, z, order, use_armadillo = TRUE)
 }
 \arguments{
 \item{time}{Positive finite observation time.}
@@ -26,7 +17,7 @@ mixed_weibull_example(
 
 \item{z}{Finite vector of random-effect coefficients.}
 
-\item{nodes, weights}{Hermite nodes and weights for \eqn{\exp(-x^2)}.}
+\item{order}{Number of Gauss-Hermite nodes per dimension. Supply a positive integer.}
 
 \item{use_armadillo}{Use the checked Armadillo quadrature and callback
 interfaces if TRUE. Use the pointer interfaces if FALSE.}

@@ -1,15 +1,11 @@
 #ifndef QUADLIK_GAUSSIAN_HERMITE_H
 #define QUADLIK_GAUSSIAN_HERMITE_H
 
+#include "hermite-rule.h"
 #include "../detail/accumulate-batch.h"
 
 namespace quadLik::gaussian {
-
-/// Gauss-Hermite quadrature nodes and weights
-struct hermite_rule_view {
-  double const * nodes, * weights;
-  size_t n_nodes;
-};
+namespace detail {
 
 /**
  * performs Gauss-Hermite quadrature. The target_size is the maximum number of
@@ -24,8 +20,7 @@ inline void integrate_rule
    integrand const &problem, simple_mem_stack<double> &mem,
    size_t const target_size = default_batch_size);
 
-// recursive functions needed for quadrature implementation
-namespace detail {
+// Recursive functions for tensor quadrature.
 inline void ghq_fill_fixed
   (size_t const lvl, double * const points, double * const weights,
    size_t const n_points, hermite_rule_view const &dat){
@@ -115,7 +110,6 @@ inline void visit_tensor_batches(hermite_rule_view const &ghq_data_in, size_t n_
   };
   ghq_inner(n_vars, idx_fix, n_points, n_vars, points, weights, ghq_data_use, mem, visit);
 }
-} // namespace detail
 
 inline void integrate_rule(double * __restrict__ res, hermite_rule_view const &rule, integrand const &problem,
                 simple_mem_stack<double> &mem, size_t target_size) {
@@ -130,6 +124,26 @@ inline void integrate_rule(double * __restrict__ res, hermite_rule_view const &r
       quadLik::detail::accumulate_batch(res, n_out, outs, n, points, weights, problem, mem);
     });
   problem.post_process(res, mem);
+}
+
+} // namespace detail
+
+inline void integrate_rule(double *out, prepared_hermite const &rule,
+                           integrand const &problem, simple_mem_stack<double> &mem,
+                           std::size_t target_size = default_batch_size) {
+  detail::integrate_rule(out, {rule.nodes, rule.weights, rule.n_nodes},
+                         problem, mem, target_size);
+}
+
+/// Use this many Gauss-Hermite nodes in each dimension.
+struct hermite {
+  int order;
+};
+
+inline void integrate_rule(double *out, hermite rule,
+                           integrand const &problem, simple_mem_stack<double> &mem,
+                           std::size_t target_size = default_batch_size) {
+  integrate_rule(out, hermite_rule(rule.order), problem, mem, target_size);
 }
 
 } // namespace quadLik::gaussian

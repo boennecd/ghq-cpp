@@ -1,7 +1,7 @@
 # Benchmark quadLik
 
 Run these commands from the package directory with R, a C++17 GCC or Clang
-toolchain, the package dependencies and fastGHQuad installed. The drivers
+toolchain, the package dependencies installed. The drivers
 compile against the **installed headers**. Reinstall after changing the checkout.
 
 ```sh
