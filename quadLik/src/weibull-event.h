@@ -4,7 +4,8 @@
 #include <RcppArmadillo.h>
 
 inline arma::uvec observed_events(SEXP event) {
-  if(TYPEOF(event) != LGLSXP && TYPEOF(event) != INTSXP && TYPEOF(event) != REALSXP)
+  if(Rf_isFactor(event) ||
+     (TYPEOF(event) != LGLSXP && TYPEOF(event) != INTSXP && TYPEOF(event) != REALSXP))
     throw std::invalid_argument("Supply logical or binary event indicators");
   auto const values = Rcpp::as<Rcpp::NumericVector>(event);
   arma::uvec out(values.size());

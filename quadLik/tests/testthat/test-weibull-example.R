@@ -95,6 +95,8 @@ test_that("cluster inputs must agree without recycling", {
                regexp = "per observation")
   expect_error(object = check(event = c(0, 1), eta = c(0, 0), Z = t(x = design)),
                regexp = "per observation")
+  expect_error(object = check(event = factor(x = c("0", "0")), eta = c(0, 0), Z = design),
+               regexp = "logical or binary")
   expect_error(object = check(event = c(0, 2), eta = c(0, 0), Z = design),
                regexp = "zero or one")
   expect_error(object = check(event = c(NA, TRUE), eta = c(0, 0), Z = design),

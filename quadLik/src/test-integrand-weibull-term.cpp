@@ -6,11 +6,11 @@ using namespace quadLik;
 context("conditional Weibull likelihood") {
   test_that("parameter derivatives and adaptation derivatives match differences") {
     simple_mem_stack<double> mem;
-    for(arma::uword event : {0u, 1u}) {
+    for(arma::uword pattern : {0u, 1u, 2u, 3u}) {
       arma::vec par{-0.2, 0.1, 1.3, 0.4, -0.5, 0.2, 0.3}, point{0.3, -0.7};
       auto model = [&](arma::vec const &p) {
         return mixed_weibull_term<true>(
-          arma::vec{0.6, 1.2}, arma::uvec{event, 1-event}, p[2], p.head(2),
+          arma::vec{0.6, 1.2}, arma::uvec{pattern % 2, pattern / 2}, p[2], p.head(2),
           arma::reshape(p.tail(4), 2, 2));
       };
       auto const term = model(par);
