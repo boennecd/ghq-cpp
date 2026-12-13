@@ -1,5 +1,9 @@
 # quadLik 0.1.0
 
+- Use `quadLik::gaussian::check_extended_derivatives()` to run the adaptive
+  callback check and verify likelihood gradients and optional Hessians before
+  and after integration at one parameter vector. The vignette
+  checks several vectors and fits a Poisson intercept and time slope.
 - In R and C++, `hermite_rule()` returns standard normal nodes and
   probability weights that sum to one.
 

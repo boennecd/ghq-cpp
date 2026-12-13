@@ -39,10 +39,11 @@ optimization flags, BLAS and thread counts.
 
 ## Example at matched accuracy
 
-One single-threaded Linux run (R 4.5.3) gave the following median times in
+Single-threaded Linux runs (R 4.5.3) gave the following median times in
 microseconds at 1e-7. Parentheses give the tensor order or sparse level.
 These are the fastest **sampled** settings. The gradient models use five
-effects and settings 1 through 12. Poisson uses levels 1 through 16.
+effects and settings 1 through 12. A separate run for the Poisson example uses levels 1 through 16
+with the intercept set to 0 and the slope set to 1.
 
 | Model | Tensor | Prepared Genz–Keister |
 | --- | ---: | ---: |
@@ -50,7 +51,7 @@ effects and settings 1 through 12. Poisson uses levels 1 through 16.
 | Probit | 127.6 (5) | 39.1 (6) |
 | Expected survival | 2,759.3 (9) | Target missed |
 | Logit × probit | 2,352.6 (7) | 271.6 (7) |
-| Poisson | 18.8 (7) | 11.5 (6) |
+| Poisson | 21.0 (7) | 9.1 (6) |
 
 ## Focused measurements
 

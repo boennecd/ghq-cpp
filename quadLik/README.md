@@ -43,10 +43,18 @@ receive const views of the input buffers. Treat the views and their
 aliases as read-only. Use them only during the call. Return owning
 results by value.
 
-Consider a cluster of four Poisson counts with three random effects.
-Given $u \sim N(0, \Sigma)$, the counts are independent with means
-$\exp(\eta_i + z_i^\top u)$. The marginal likelihood is the integral of
-the product of the four conditional probabilities over $u$.
+Consider four Poisson counts in one cluster. Given
+$u \sim N(0, \Sigma)$, the counts are independent with means
+$\mu_i = \exp(x_i^\top \beta + z_i^\top u)$. Each row of $X$ and $Z$
+corresponds to one count. The covariance $\Sigma$ is known. We estimate
+the coefficients $\beta$ by integrating the conditional likelihood over
+$u$.
+
+At each node, let $f$ be the conditional likelihood and
+$s = X^\top(y - \mu)$. The gradient of $f$ is $fs$ and its Hessian is
+$f(ss^\top - X^\top \mathrm{diag}(\mu)X)$. The `eval()` callback can
+return just $f$ or append these derivatives in column-major order. The
+adaptive callbacks differentiate with respect to $u$.
 
 The vignette compiles the code with `Rcpp::sourceCpp()`. To try it
 locally, save it as `poisson.cpp` and use a C++17 compiler and the R
@@ -63,44 +71,66 @@ package build tools for your platform.
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/genz-keister.h>
 #include <quadLik/gaussian/derivative-check.h>
+#include <quadLik/gaussian/extended-derivative-check.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]
 
 class poisson_cluster final : public quadLik::arma_integrand {
-  const arma::vec y, eta;
-  const arma::mat Z;
+  const arma::vec y, fixed;
+  const arma::mat X, Z;
   const double log_factorial;
+  const bool derivatives;
 
 public:
-  poisson_cluster(const arma::vec &y, const arma::vec &eta, const arma::mat &Z)
-    : y(y), eta(eta), Z(Z), log_factorial(arma::accu(arma::lgamma(y + 1))) {
-    if (y.is_empty() || eta.n_elem != y.n_elem || Z.n_rows != y.n_elem)
-      throw std::invalid_argument("Supply one offset and design row per count");
+  poisson_cluster(const arma::vec &beta, const arma::vec &y,
+                  const arma::mat &X, const arma::mat &Z, bool derivatives)
+    : y(y), fixed(X * beta), X(X), Z(Z),
+      log_factorial(arma::accu(arma::lgamma(y + 1))), derivatives(derivatives) {
+    if (y.is_empty() || X.n_cols == 0 || fixed.n_elem != y.n_elem || Z.n_rows != y.n_elem)
+      throw std::invalid_argument("Supply one row in X and Z per count");
   }
 
   std::size_t n_vars() const override { return Z.n_cols; }
-  std::size_t n_out() const override { return 1; }
+  std::size_t n_out() const override {
+    const auto p = X.n_cols;
+    return derivatives ? 1 + p + p * p : 1;
+  }
 
 protected:
   arma::mat eval(const arma::mat &points,
                  quadLik::simple_mem_stack<double> &) const override {
     arma::mat predictor = points * Z.t();
-    predictor.each_row() += eta.t();
-    return arma::exp(predictor * y - arma::sum(arma::exp(predictor), 1)
-                     - log_factorial);
+    predictor.each_row() += fixed.t();
+    const arma::mat mean = arma::exp(predictor);
+    const arma::vec value = arma::exp(predictor * y - arma::sum(mean, 1) - log_factorial);
+    if (!derivatives) return value;
+
+    const auto p = X.n_cols;
+    arma::mat score = -mean * X;
+    score.each_row() += y.t() * X;
+    arma::mat out(points.n_rows, n_out());
+    out.col(0) = value;
+    for (arma::uword j = 0; j < p; ++j) {
+      out.col(1 + j) = value % score.col(j);
+      for (arma::uword i = 0; i < p; ++i) {
+        const arma::vec curvature = mean * (X.col(i) % X.col(j));
+        out.col(1 + p + i + j * p) = value % (score.col(i) % score.col(j) - curvature);
+      }
+    }
+    return out;
   }
 
   double log_integrand(const arma::vec &u,
                        quadLik::simple_mem_stack<double> &) const override {
-    const arma::vec predictor = eta + Z * u;
+    const arma::vec predictor = fixed + Z * u;
     return arma::dot(y, predictor) - arma::accu(arma::exp(predictor))
       - log_factorial;
   }
 
   quadLik::log_integrand_gradient log_integrand_grad(
       const arma::vec &u, quadLik::simple_mem_stack<double> &) const override {
-    const arma::vec predictor = eta + Z * u;
+    const arma::vec predictor = fixed + Z * u;
     const arma::vec mean = arma::exp(predictor);
     return {arma::dot(y, predictor) - arma::accu(mean) - log_factorial,
             Z.t() * (y - mean)};
@@ -108,25 +138,22 @@ protected:
 
   arma::mat log_integrand_hess(
       const arma::vec &u, quadLik::simple_mem_stack<double> &) const override {
-    const arma::vec mean = arma::exp(eta + Z * u);
+    const arma::vec mean = arma::exp(fixed + Z * u);
     arma::mat weighted_Z = Z;
     weighted_Z.each_col() %= mean;
     return -Z.t() * weighted_Z;
   }
 };
 
-// [[Rcpp::export(rng = false)]]
-double poisson_integral(const arma::vec &y, const arma::vec &eta,
-                        const arma::mat &Z, const arma::mat &Sigma,
-                        int k, bool nested, bool adaptive) {
-  quadLik::simple_mem_stack<double> workspace;
-  const poisson_cluster cluster(y, eta, Z);
+std::vector<double> integrate_cluster(const quadLik::integrand &cluster,
+                                      const arma::mat &Sigma, int k, bool nested,
+                                      bool adaptive, quadLik::simple_mem_stack<double> &workspace) {
   const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
   auto integrate = [&](const quadLik::integrand &model) {
     using namespace quadLik::gaussian;
     if (nested)
-      return quadLik::integrate(genz_keister{static_cast<std::size_t>(k)}, model, workspace)[0];
-    return quadLik::integrate(hermite{k}, model, workspace)[0];
+      return quadLik::integrate(genz_keister{static_cast<std::size_t>(k)}, model, workspace);
+    return quadLik::integrate(hermite{k}, model, workspace);
   };
   if (adaptive) {
     const quadLik::gaussian::adaptive_problem adapted(problem, workspace);
@@ -136,13 +163,43 @@ double poisson_integral(const arma::vec &y, const arma::vec &eta,
 }
 
 // [[Rcpp::export(rng = false)]]
-bool check_poisson_derivatives(const arma::vec &y, const arma::vec &eta,
-                               const arma::mat &Z, const arma::mat &Sigma) {
+std::vector<double> poisson_likelihood(
+    const arma::vec &beta, const arma::vec &y,
+    const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma,
+    int k, bool nested, bool adaptive, bool derivatives) {
   quadLik::simple_mem_stack<double> workspace;
-  const poisson_cluster cluster(y, eta, Z);
+  const poisson_cluster cluster(beta, y, X, Z, derivatives);
+  return integrate_cluster(cluster, Sigma, k, nested, adaptive, workspace);
+}
+
+// [[Rcpp::export(rng = false)]]
+bool check_poisson_derivatives(
+    const arma::vec &beta, const arma::vec &y,
+    const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma) {
+  quadLik::simple_mem_stack<double> workspace;
+  const poisson_cluster cluster(beta, y, X, Z, false);
   const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
-  const auto result =
-    quadLik::gaussian::check_adaptive_derivatives(problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
+  const auto result = quadLik::gaussian::check_adaptive_derivatives(
+    problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
+  return result.passed();
+}
+
+// [[Rcpp::export(rng = false)]]
+bool check_likelihood(
+    const std::vector<double> &beta, const arma::vec &y,
+    const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma,
+    int k, bool adaptive) {
+  using namespace quadLik::gaussian;
+  quadLik::simple_mem_stack<double> workspace;
+  auto make_problem = [&](const std::vector<double> &par) {
+    return poisson_cluster(arma::vec(par), y, X, Z, true);
+  };
+  auto integrate_at = [&](const quadLik::integrand &cluster) {
+    return integrate_cluster(cluster, Sigma, k, false, adaptive, workspace);
+  };
+  const auto result = check_extended_derivatives(
+    make_problem, integrate_at, likelihood_outputs::value_gradient_hessian,
+    beta, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
   return result.passed();
 }
 ```
@@ -155,13 +212,20 @@ Compile the file from its directory in R.
 Rcpp::sourceCpp(file = "poisson.cpp")
 ```
 
+Estimate the intercept and the slope for `x`, starting at 0 and 1. The
+random effects are an intercept, a time slope and a group effect.
+
 ``` r
 y <- c(0, 2, 1, 1)
-Z <- cbind(intercept = 1, time = c(-1, -0.4, 0.35, 1), group = c(0, 1, 0, 1))
+x <- c(-0.5953605156578262, -0.423, -0.34743982019567504, -1.025)
+X <- cbind(intercept = 1, x = x)
+beta0 <- c(intercept = 0, x = 1)
+
+time <- c(-1, -0.4, 0.35, 1)
+Z <- cbind(intercept = 1, time = time, group = c(0, 1, 0, 1))
 Sigma <- matrix(data = c(0.7, 0.16, -0.1,
                          0.16, 0.6, 0.09,
                          -0.1, 0.09, 0.45), nrow = 3)
-eta <- log(x = c(0.9, 1, 1.1, 1)) - rowSums(x = (Z %*% Sigma) * Z) / 2
 ```
 
 `quadLik::gaussian::rescale_problem` applies the covariance.
@@ -184,8 +248,8 @@ estimate. Check convergence before taking its logarithm.
 
 ``` r
 cluster_likelihood <- function(k, adaptive, nested = FALSE) {
-  poisson_integral(y = y, eta = eta, Z = Z, Sigma = Sigma,
-                   k = k, nested = nested, adaptive = adaptive)
+  poisson_likelihood(beta = beta0, y = y, X = X, Z = Z, Sigma = Sigma,
+                     k = k, nested = nested, adaptive = adaptive, derivatives = FALSE)
 }
 data.frame(
   grid = rep(x = c("Tensor", "Genz–Keister"), each = 2L),
@@ -217,7 +281,7 @@ points in the standardized random-effect coordinates. At each point, the
 selected integrand output must be positive and finite.
 
 ``` r
-check_poisson_derivatives(y = y, eta = eta, Z = Z, Sigma = Sigma)
+check_poisson_derivatives(beta = beta0, y = y, X = X, Z = Z, Sigma = Sigma)
 ```
 
     ## [1] TRUE
@@ -226,8 +290,99 @@ The call returns `TRUE` in R. If it returns `FALSE`, inspect
 `result.failures` in the C++ function. Each failure records the point
 and component indices, derivative order, and both values.
 
+## Check the likelihood derivatives before fitting
+
+Check several coefficient vectors before fitting. Each call to
+`check_extended_derivatives()` checks the adaptive callbacks and the
+derivatives with respect to one $\beta$. It numerically differentiates
+the first output at the supplied random-effect points and again after
+integration. For adaptive quadrature, each perturbation of $\beta$
+requires a new mode and scale. Increase the order if the quadrature
+error exceeds the tolerance.
+
+``` r
+trial <- list(start = beta0, positive_slope = c(-0.2, 0.1),
+              negative_slope = c(0.1, -0.2))
+check_rule <- function(adaptive) {
+  vapply(X = trial, FUN = function(beta) {
+    check_likelihood(beta = beta, y = y, X = X, Z = Z, Sigma = Sigma,
+                     k = 20L, adaptive = adaptive)
+  }, FUN.VALUE = logical(length = 1L))
+}
+timing <- system.time(expr = {
+  checks <- cbind(fixed = check_rule(adaptive = FALSE),
+                  adaptive = check_rule(adaptive = TRUE))
+})
+stopifnot(all(checks))
+checks
+```
+
+    ##                fixed adaptive
+    ## start           TRUE     TRUE
+    ## positive_slope  TRUE     TRUE
+    ## negative_slope  TRUE     TRUE
+
+``` r
+timing[["elapsed"]]
+```
+
+    ## [1] 1.353
+
+Each row shows the results for one coefficient vector. The last number
+gives the elapsed time in seconds for all six checks. If a check fails,
+inspect `result.failures` in `check_likelihood()` for the derivative
+order, component and both values. Use
+`likelihood_outputs::value_gradient` for a model that supplies only the
+value and gradient.
+
+## Fit the intercept and slope
+
+With `derivatives = TRUE`, `poisson_likelihood()` returns the likelihood
+$L$, the gradient $g$ and the full Hessian $H$ in one vector. For two
+coefficients, entries 2 and 3 contain $g$ and entries 4 through 7
+contain $H$. Minimize $-\log L$ with gradient $-g/L$ and Hessian
+$(g/L)(g/L)^\top - H/L$.
+
+``` r
+likelihood <- function(beta, derivatives) {
+  poisson_likelihood(beta = beta, y = y, X = X, Z = Z, Sigma = Sigma,
+                     k = 20L, nested = FALSE, adaptive = TRUE, derivatives = derivatives)
+}
+negative_log_likelihood <- function(beta) {
+  -log(x = likelihood(beta = beta, derivatives = FALSE))
+}
+gradient <- function(beta) {
+  z <- likelihood(beta = beta, derivatives = TRUE)
+  -z[2:3] / z[1L]
+}
+hessian <- function(beta) {
+  z <- likelihood(beta = beta, derivatives = TRUE)
+  score <- z[2:3] / z[1L]
+  tcrossprod(x = score) - matrix(data = z[4:7], nrow = 2L) / z[1L]
+}
+fit <- stats::nlminb(start = beta0, objective = negative_log_likelihood,
+                     gradient = gradient, hessian = hessian)
+stopifnot(fit$convergence == 0L, max(abs(x = gradient(beta = fit$par))) < 1e-5)
+fit[c("par", "iterations", "evaluations", "message")]
+```
+
+    ## $par
+    ## intercept         x
+    ## 0.5464128 1.6312915
+    ##
+    ## $iterations
+    ## [1] 3
+    ##
+    ## $evaluations
+    ## function gradient
+    ##        4        4
+    ##
+    ## $message
+    ## [1] "relative convergence (4)"
+
 ## Compare runtime and error
 
+Return to the starting coefficients `beta0` for the comparisons below.
 Use the adaptive rule with 64 nodes per dimension as the reference.
 Check it against a fixed rule with 80 nodes per dimension before
 comparing errors for smaller rules.
@@ -252,7 +407,8 @@ set.seed(317)
 L <- chol(Sigma)
 batch_means <- replicate(100L, {
   u <- matrix(rnorm(20000L * ncol(Z)), ncol = ncol(Z)) %*% L
-  lambda <- exp(sweep(u %*% t(Z), 2L, eta, "+"))
+  lambda <- exp(x = sweep(x = u %*% t(x = Z), MARGIN = 2L,
+                          STATS = drop(x = X %*% beta0), FUN = "+"))
   log_prob <- vapply(seq_along(y), function(j)
     dpois(y[j], lambda[, j], log = TRUE), numeric(nrow(u)))
   mean(exp(rowSums(log_prob)))
@@ -616,8 +772,9 @@ and C++ bindings. To make the examples available to users of your
 package, add the exports for the functions you included.
 
 ``` r
-export(poisson_integral)
+export(poisson_likelihood)
 export(check_poisson_derivatives)
+export(check_likelihood)
 export(second_moment)
 ```
 
