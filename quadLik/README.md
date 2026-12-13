@@ -12,6 +12,7 @@ against a reference.
 
 ## Install
 
+Use R 4.4.0 or later and the R package build tools for your platform.
 Install the development version from GitHub with `remotes`.
 
 ``` r
@@ -20,6 +21,9 @@ install.packages(pkgs = "microbenchmark")
 ```
 
 ## Choose the integration measure
+
+Include `<quadLik.h>` to use the C++ interface. You can still include
+individual headers if you need only part of the interface.
 
 Derive from `quadLik::integrand` or `quadLik::arma_integrand`. The
 callback evaluates the function at the supplied points. The rule defines
@@ -49,23 +53,12 @@ $\exp(\eta_i + z_i^\top u)$. The marginal likelihood is the integral of
 the product of the four conditional probabilities over $u$.
 
 The vignette compiles the code with `Rcpp::sourceCpp()`. To try it
-locally, save it as `poisson.cpp` and use a C++17 compiler and the R
-package build tools for your platform.
+locally, save it as `poisson.cpp`.
 
 ``` cpp
-// Request Fortran character lengths on older R versions.
-#ifndef USE_FC_LEN_T
-#define USE_FC_LEN_T
-#endif
-
-#include <quadLik/gaussian/transform.h>
-#include <quadLik/quadrature-armadillo.h>
-#include <quadLik/gaussian/hermite.h>
-#include <quadLik/gaussian/genz-keister.h>
-#include <quadLik/gaussian/derivative-check.h>
+#include <quadLik.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
-// [[Rcpp::plugins(cpp17)]]
 
 class poisson_cluster final : public quadLik::arma_integrand {
   const arma::vec y, eta;
@@ -321,16 +314,9 @@ mode. The first output is the likelihood. The remaining outputs are the
 derivatives in column order of the offset matrix.
 
 ``` cpp
-#ifndef USE_FC_LEN_T
-#define USE_FC_LEN_T
-#endif
-#include <quadLik/gaussian/transform.h>
-#include <quadLik/gaussian/genz-keister-cache.h>
-#include <quadLik/integrand-mixed-mult-logit-term.h>
-#include <quadLik/gaussian/hermite.h>
+#include <quadLik.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
-// [[Rcpp::plugins(cpp17)]]
 // [[Rcpp::export(rng = false)]]
 std::vector<double> logit_example(const arma::mat &eta, const arma::mat &Sigma,
                                   const arma::uvec &category, int k, bool nested) {
@@ -412,8 +398,7 @@ the dimension from `problem.n_vars()`. Both forms accept an optional
 final argument for the target batch size.
 
 ``` cpp
-#include <quadLik/gaussian/hermite.h>
-#include <quadLik/gaussian/genz-keister-cache.h>
+#include <quadLik.h>
 
 using namespace quadLik::gaussian;
 auto tensor = quadLik::integrate(hermite{15}, problem, workspace);
@@ -429,8 +414,7 @@ quadLik::integrate(out, genz_keister_cached{5}, problem, workspace, 64);
 - `genz_keister_cached{5}` requests the same grid from the shared cache.
 
 For an Armadillo result, call
-`quadLik::gaussian::integrate_hermite(15, problem, workspace)` from
-`<quadLik/gaussian/hermite-armadillo.h>`.
+`quadLik::gaussian::integrate_hermite(15, problem, workspace)`.
 
 ### Standard normal convention
 
@@ -460,6 +444,8 @@ precomputed tables. For larger orders, the library computes each rule
 once and caches it for the lifetime of the loaded library.
 
 ``` cpp
+#include <quadLik.h>
+
 using namespace quadLik::gaussian;
 auto tensor = quadLik::integrate(hermite{15}, problem, workspace);
 ```
@@ -469,13 +455,16 @@ the same dimension, level and batch size can share a grid even when the
 problems have different modes and curvatures.
 
 ``` cpp
-auto shared = quadLik::integrate(genz_keister_cached{5}, problem, workspace);
+#include <quadLik.h>
+
+auto shared = quadLik::integrate(quadLik::gaussian::genz_keister_cached{5},
+                                 problem, workspace);
 ```
 
 To manage the grid yourself, build it once and pass it to each call.
 
 ``` cpp
-#include <quadLik/gaussian/genz-keister.h>
+#include <quadLik.h>
 
 auto grid = quadLik::gaussian::make_genz_keister_grid(problem.n_vars(), 8);
 auto result = quadLik::integrate(grid, problem, workspace);
@@ -486,7 +475,7 @@ To hold a cached grid across several calls, acquire a handle with
 most recent grids so that a cache hit can bypass the map mutex.
 
 ``` cpp
-#include <quadLik/gaussian/genz-keister-cache.h>
+#include <quadLik.h>
 
 auto grid = quadLik::gaussian::cached_genz_keister(problem.n_vars(), 8);
 auto result = quadLik::integrate(*grid, problem, workspace);
@@ -509,11 +498,9 @@ one row per point and one column per variable. Write one column of
 outputs per quantity you want to integrate.
 
 ``` cpp
-#include <quadLik/gaussian/hermite.h>
-#include <quadLik/quadrature.h>
+#include <quadLik.h>
 
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
-// [[Rcpp::plugins(cpp17)]]
 
 class squared final : public quadLik::integrand {
 public:
@@ -591,15 +578,12 @@ the package’s existing entries.
 ```dcf
 Imports: Rcpp
 LinkingTo: quadLik, psqn, Rcpp, RcppArmadillo
-SystemRequirements: C++17
 ```
 
-Add the following settings to `src/Makevars` and to `src/Makevars.win`
-if you use that file. Keep any existing compiler flags and libraries.
+Add the following line to `src/Makevars` and to `src/Makevars.win` if
+you use that file. Keep any existing compiler flags and libraries.
 
 ```make
-CXX_STD = CXX17
-PKG_CPPFLAGS = -DUSE_FC_LEN_T
 PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
 ```
 

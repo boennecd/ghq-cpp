@@ -1,7 +1,4 @@
-#include <quadLik/gaussian/hermite-armadillo.h>
-#include <quadLik/gaussian/transform.h>
-#include <quadLik/gaussian/rcpp-rule.h>
-#include <quadLik/gaussian/derivative-check.h>
+#include <quadLik.h>
 #include <testthat.h>
 
 using namespace quadLik;

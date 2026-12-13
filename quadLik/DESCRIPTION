@@ -13,7 +13,7 @@ Description: Provides C++ headers for fixed and adaptive quadrature under
     logit models, mixed probit models, and expected survival.
 License: GPL (>= 3)
 Encoding: UTF-8
-Depends: R (>= 4.0.0)
+Depends: R (>= 4.4.0)
 Imports: Rcpp
 LinkingTo:
     psqn (>= 0.3.2),
@@ -28,7 +28,6 @@ Suggests:
     rmarkdown,
     testthat (>= 3.0.0)
 VignetteBuilder: knitr
-SystemRequirements: C++17
 URL: https://github.com/boennecd/ghq-cpp
 BugReports: https://github.com/boennecd/ghq-cpp/issues
 Config/testthat/edition: 3
