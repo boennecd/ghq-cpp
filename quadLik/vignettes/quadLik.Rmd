@@ -38,8 +38,8 @@ or later. Each dependency retains its own license.
 
 To use the core without R, install standalone Armadillo and BLAS.
 Set `PSQN_INCLUDE` to the `inst/include` directory of the psqn 0.3.2
-source tree. Leave `PSQN_W_LAPACK` undefined. From the `quadLik` package
-directory, compile and run the [standalone example](`r package_file("tools/standalone.cpp")`).
+source tree. Leave `PSQN_W_LAPACK` undefined. From the `quadLik` directory in
+a repository checkout, compile and run the [standalone example](`r package_file("tools/standalone.cpp")`).
 
 ```sh
 g++ -std=c++17 -Iinst/include -I"$PSQN_INCLUDE" tools/standalone.cpp -larmadillo -lblas -o standalone
