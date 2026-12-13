@@ -9,80 +9,118 @@
 namespace quadLik {
 
 /**
- * One conditional Weibull observation with log scale eta + z^T u.
- * An event contributes a density and right censoring contributes survival.
- * With comp_grad, the likelihood is followed by its derivatives with
- * respect to eta, shape and the entries of z, in that order.
+ * Conditionally independent Weibull observations share u and shape.
+ * Column i of Z gives log scale eta[i] + Z.col(i)^T u. Events contribute
+ * densities and right-censored observations contribute survival probabilities.
+ * With comp_grad, the cluster likelihood is followed by its derivatives
+ * with respect to eta, shape and Z (column-major), in that order.
  */
 template<bool comp_grad = false>
 class mixed_weibull_term final : public integrand {
-  double const log_time, shape, eta, log_factor;
-  bool const event;
-  arma::vec const z;
+  arma::vec log_ratio;
+  arma::uvec const event;
+  double const shape;
+  arma::mat const Z;
+  double log_factor = 0;
+  size_t events = 0;
 
-  struct observation {
-    double log_ratio, hazard, log_value;
-  };
-
-  observation evaluate(double const *point, size_t stride = 1) const {
-    double log_ratio = log_time - eta;
-    for(size_t j = 0; j < n_vars(); ++j)
-      log_ratio -= z[j] * point[j * stride];
-    double const log_hazard = shape * log_ratio;
-    double const hazard = std::exp(log_hazard);
-    // In the far tail the cumulative hazard dominates the log density.
-    double const value = event && !std::isinf(hazard)
-      ? log_factor + log_hazard - hazard : -hazard;
-    return {log_ratio, hazard, value};
+  // Return the conditional cluster log likelihood. Accumulate optional
+  // parameter scores or point derivatives in the caller's buffers.
+  double evaluate(double const *point, size_t stride, double *scores,
+                  double *grad, double *hess) const {
+    size_t const n = event.n_elem, d = n_vars();
+    double value = log_factor;
+    double shape_score = events / shape;
+    if(grad) std::fill_n(grad, d, 0.);
+    if(hess) std::fill_n(hess, d*d, 0.);
+    for(size_t i = 0; i < n; ++i) {
+      auto const z = Z.colptr(i);
+      double r = log_ratio[i];
+      for(size_t j = 0; j < d; ++j)
+        r -= z[j] * point[j * stride];
+      double const log_q = shape * r, q = std::exp(log_q);
+      // Avoid infinity minus infinity when the cumulative hazard overflows.
+      if(event[i] && !std::isinf(q)) value += log_q;
+      value -= q;
+      double const diff = q - event[i], slope = shape * diff;
+      if(scores) {
+        scores[i * stride] = slope;
+        shape_score -= diff * r;
+      }
+      if(grad)
+        for(size_t j = 0; j < d; ++j)
+          if(z[j] != 0) grad[j] += slope * z[j];
+      if(hess)
+        for(size_t j = 0; j < d; ++j)
+          if(z[j] != 0)
+            for(size_t k = 0; k < d; ++k)
+              if(z[k] != 0) hess[k + j*d] -= shape * shape * q * z[j] * z[k];
+    }
+    if(scores) scores[n * stride] = shape_score;
+    return value;
   }
 
 public:
-  mixed_weibull_term(double time, bool event, double shape, double eta,
-                     arma::vec const &z):
-    log_time(std::log(time)), shape(shape), eta(eta),
-    log_factor(std::log(shape) - log_time), event(event), z(z) {
-    if(!(time > 0) || !std::isfinite(time) || !(shape > 0) || !std::isfinite(shape))
-      throw std::invalid_argument("Supply a positive finite time and shape");
-    if(!std::isfinite(eta) || z.is_empty() || !z.is_finite())
-      throw std::invalid_argument("Supply a finite offset and finite coefficients");
+  mixed_weibull_term(arma::vec const &time, arma::uvec const &event, double shape,
+                     arma::vec const &eta, arma::mat const &Z):
+    log_ratio(time.n_elem), event(event), shape(shape), Z(Z) {
+    if(time.is_empty() || event.n_elem != time.n_elem || eta.n_elem != time.n_elem ||
+       Z.n_cols != time.n_elem || Z.n_rows == 0)
+      throw std::invalid_argument("Supply one time, event, offset and column of Z per observation");
+    if(!(shape > 0) || !std::isfinite(shape) || !time.is_finite() || time.min() <= 0)
+      throw std::invalid_argument("Supply positive finite times and shape");
+    if(!eta.is_finite() || !Z.is_finite())
+      throw std::invalid_argument("Supply finite offsets and coefficients");
+    for(size_t i = 0; i < time.n_elem; ++i) {
+      if(event[i] > 1)
+        throw std::invalid_argument("Event indicators must be zero or one");
+      double const log_time = std::log(time[i]);
+      log_ratio[i] = log_time - eta[i];
+      if(event[i]) {
+        ++events;
+        log_factor += std::log(shape) - log_time;
+      }
+    }
   }
 
-  size_t n_vars() const override { return z.n_elem; }
-  size_t n_out() const override { return comp_grad ? 3 + n_vars() : 1; }
+  mixed_weibull_term(double time, bool event, double shape, double eta,
+                     arma::vec const &z):
+    mixed_weibull_term(arma::vec{time}, arma::uvec{arma::uword(event)},
+                       shape, arma::vec{eta}, z) {}
+
+  size_t n_vars() const override { return Z.n_rows; }
+  size_t n_out() const override { return comp_grad ? 2 + event.n_elem + Z.n_elem : 1; }
 
   void eval(double const *points, size_t n, double *out,
             simple_mem_stack<double> &) const override {
     for(size_t i = 0; i < n; ++i) {
-      auto const obs = evaluate(points + i, n);
-      double const value = out[i] = std::exp(obs.log_value);
+      double *scores = comp_grad ? out + i + n : nullptr;
+      double const value = std::exp(evaluate(points + i, n, scores, nullptr, nullptr));
+      out[i] = value;
       if constexpr(comp_grad) {
-        double const diff = value == 0 ? 0 : value * (obs.hazard - event);
-        out[i + n] = shape * diff;
-        out[i + 2*n] = (event ? value / shape : 0) - diff * obs.log_ratio;
-        for(size_t j = 0; j < n_vars(); ++j)
-          out[i + (3+j)*n] = out[i + n] * points[i + j*n];
+        // Scale the scores only after all observations have contributed.
+        for(size_t j = 0; j <= event.n_elem; ++j)
+          scores[j*n] = value == 0 ? 0 : value * scores[j*n];
+        double *dz = scores + (event.n_elem + 1)*n;
+        for(size_t j = 0; j < event.n_elem; ++j)
+          for(size_t k = 0; k < n_vars(); ++k)
+            dz[(j*n_vars() + k)*n] = scores[j*n] * points[i + k*n];
       }
     }
   }
 
   double log_integrand(double const *point, simple_mem_stack<double> &) const override {
-    return evaluate(point).log_value;
+    return evaluate(point, 1, nullptr, nullptr, nullptr);
   }
 
   double log_integrand_grad(double const *point, double *grad,
                             simple_mem_stack<double> &) const override {
-    auto const obs = evaluate(point);
-    for(size_t j = 0; j < n_vars(); ++j)
-      grad[j] = z[j] == 0 ? 0 : shape * (obs.hazard - event) * z[j];
-    return obs.log_value;
+    return evaluate(point, 1, nullptr, grad, nullptr);
   }
 
   void log_integrand_hess(double const *point, double *hess,
                           simple_mem_stack<double> &) const override {
-    double const curvature = -shape * shape * evaluate(point).hazard;
-    for(size_t j = 0; j < n_vars(); ++j)
-      for(size_t i = 0; i < n_vars(); ++i)
-        hess[i + j*n_vars()] = z[i] == 0 || z[j] == 0 ? 0 : curvature * z[i] * z[j];
+    evaluate(point, 1, nullptr, nullptr, hess);
   }
 };
 

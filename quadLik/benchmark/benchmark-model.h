@@ -7,10 +7,13 @@
 template<class Run>
 auto with_model(std::string const &name, arma::mat const &eta, arma::mat const &Sigma,
                 arma::uvec const &categories, Run run) {
-  arma::vec const z = eta.col(0) / 2, offsets = eta.row(0).t() / 2;
+  arma::vec const offsets = eta.row(0).t() / 2;
   arma::vec const weights(eta.n_cols, arma::fill::value(0.25));
   arma::mat const design = eta.t() / 2;
-  quadLik::mixed_weibull_term<true> weibull(0.8, true, 1.2, -0.2, z);
+  arma::vec const times(eta.n_cols, arma::fill::value(0.8));
+  arma::uvec events(eta.n_cols, arma::fill::ones);
+  events[0] = 0;
+  quadLik::mixed_weibull_term<true> weibull(times, events, 1.2, offsets, eta / 2);
   quadLik::mixed_mult_logit_term<true> logit(eta, categories);
   quadLik::expected_survival_term<true> survival(offsets, weights, design);
   quadLik::integrands::likelihood_product combined({&logit, &weibull});

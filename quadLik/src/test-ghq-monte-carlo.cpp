@@ -396,16 +396,20 @@ context("Nested Genz-Keister quadrature") {
 
   test_that("Weibull and logit times Weibull agree with independent Gaussian expectations") {
     using namespace quadLik;
-    arma::vec const z{0.4, -0.3};
     arma::mat const eta{{0.2, -0.4}, {-0.3, 0.5}};
     arma::uvec const categories{0, 2};
-    mixed_weibull_term<> weibull(0.8, true, 1.2, -0.2, z);
+    mixed_weibull_term<> weibull(arma::vec{0.8, 1.1}, arma::uvec{1, 0}, 1.2,
+                                    arma::vec{-0.2, 0.1},
+                                    arma::mat{{0.4, -0.12}, {-0.3, 0.2}});
     mixed_mult_logit_term<> logit(eta, categories);
     integrands::likelihood_product combined({&logit, &weibull});
-    auto const reference = normal_expectation([](double u, double v) {
-      double const scale = std::exp(-0.2 + 0.4*u - 0.3*v);
-      double const q = std::pow(0.8 / scale, 1.2);
-      double const p = 1.2 * q / 0.8 * std::exp(-q);
+    auto const cluster = [](double u, double v) {
+      double const q = std::pow(0.8 / std::exp(-0.2 + 0.4*u - 0.3*v), 1.2);
+      double const censored = std::pow(1.1 / std::exp(0.1 - 0.12*u + 0.2*v), 1.2);
+      return 1.2 * q / 0.8 * std::exp(-q - censored);
+    };
+    auto const reference = normal_expectation([&](double u, double v) {
+      double const p = cluster(u, v);
       double const p0 = 1. / (1. + std::exp(0.2+u) + std::exp(-0.3+v));
       double const p2 = std::exp(0.5+v) / (1. + std::exp(-0.4+u) + std::exp(0.5+v));
       return p * p0 * p2;
@@ -415,10 +419,7 @@ context("Nested Genz-Keister quadrature") {
     gaussian::adaptive_problem adapted_joint(joint, mem), adapted_marginal(marginal, mem);
     check_expectation(joint, reference, mem);
     check_expectation(adapted_joint, reference, mem);
-    auto const density = normal_expectation([](double u, double v) {
-      double const q = std::pow(0.8 / std::exp(-0.2 + 0.4*u - 0.3*v), 1.2);
-      return 1.2 * q / 0.8 * std::exp(-q);
-    });
+    auto const density = normal_expectation(cluster);
     check_expectation(marginal, density, mem);
     check_expectation(adapted_marginal, density, mem);
   }
@@ -428,7 +429,9 @@ context("Nested Genz-Keister quadrature") {
     arma::vec const z{0.4, -0.3}, offset{-0.5, 0.2}, weights{0.4, 0.7};
     arma::mat const design{{1., -0.5}, {0.1, 0.7}}, eta{{0.2, -0.4}, {-0.3, 0.5}};
     arma::uvec const categories{0, 2};
-    mixed_weibull_term<true> weibull(0.8, true, 1.2, -0.2, z);
+    mixed_weibull_term<true> weibull(arma::vec{0.8, 1.1}, arma::uvec{1, 0}, 1.2,
+                                    arma::vec{-0.2, 0.1},
+                                    arma::mat{{0.4, -0.12}, {-0.3, 0.2}});
     mixed_mult_logit_term<true> logit(eta, categories);
     expected_survival_term<true> survival(offset, weights, design);
     integrands::likelihood_product combined({&logit, &weibull});

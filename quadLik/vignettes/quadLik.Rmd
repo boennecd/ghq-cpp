@@ -579,22 +579,31 @@ matrix. Use `quadLik::gaussian::rescale_shift_problem` to also supply a mean vec
 `quadLik::gaussian::adaptive_problem`, implement the log integrand, its gradient, and its
 Hessian for the output that determines the adaptation.
 
-## Integrate a conditional Weibull likelihood
+## Integrate a Weibull cluster likelihood
 
-For a standard normal vector $U$, let the Weibull scale be
-$\exp(\eta + z^T U)$ and the shape be $k$. Set `event = TRUE` to integrate
-the density at the observed time. For a right-censored observation, set
-`event = FALSE` to integrate the survival probability.
+Three observations share a random intercept and a random slope. Column
+$i$ of `Z` contains their coefficients for observation $i$. Given a standard
+normal vector $U$, the times are independent with a common Weibull shape
+and scales $\exp(\eta_i + Z_i^T U)$.
+
+The first and third observations are events. The second is right censored.
+At each quadrature point, multiply the two densities by the survival
+probability of the second observation. Integrate this product once over
+the shared random effects.
 
 ```{r weibull, purl = FALSE}
+Z_weibull <- rbind(c(0.3, 0.3, 0.3), c(-0.2, 0, 0.2))
 quadLik::mixed_weibull_example(
-  time = 0.8, event = FALSE, shape = 1.2, eta = -0.2, z = c(0.25, -0.15),
-  order = 8L, use_armadillo = TRUE
+  time = c(0.7, 1.1, 0.9), event = c(TRUE, FALSE, TRUE), shape = 1.3,
+  eta = c(-0.2, 0.1, 0.3), Z = Z_weibull, order = 16L, use_armadillo = TRUE
 )
 ```
 
 Set `use_armadillo = FALSE` to use the pointer interface with the
-[same kernel](`r package_file("src/weibull-example.cpp")`).
+[same kernel](`r package_file("src/weibull-example.cpp")`). In C++, use
+`mixed_weibull_term<true>` to compute the likelihood and its derivatives
+with respect to the offsets, the common shape and the entries of `Z`
+in column order.
 
 ## Try a built-in integrand from R
 

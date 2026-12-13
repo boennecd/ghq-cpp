@@ -68,38 +68,38 @@ BEGIN_RCPP
 END_RCPP
 }
 // mixed_mult_logit_n_weibull_term
-double mixed_mult_logit_n_weibull_term(arma::mat const& eta, arma::uvec const& which_category, double const time, Rcpp::LogicalVector const& event, double const shape, double const eta_weibull, arma::mat const& Sigma, arma::vec const& z, SEXP order, size_t const target_size, bool const use_adaptive);
-RcppExport SEXP _quadLik_mixed_mult_logit_n_weibull_term(SEXP etaSEXP, SEXP which_categorySEXP, SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP eta_weibullSEXP, SEXP SigmaSEXP, SEXP zSEXP, SEXP orderSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
+double mixed_mult_logit_n_weibull_term(arma::mat const& eta, arma::uvec const& which_category, arma::vec const& time, SEXP event, double const shape, arma::vec const& eta_weibull, arma::mat const& Sigma, SEXP Z, SEXP order, size_t const target_size, bool const use_adaptive);
+RcppExport SEXP _quadLik_mixed_mult_logit_n_weibull_term(SEXP etaSEXP, SEXP which_categorySEXP, SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP eta_weibullSEXP, SEXP SigmaSEXP, SEXP ZSEXP, SEXP orderSEXP, SEXP target_sizeSEXP, SEXP use_adaptiveSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< arma::mat const& >::type eta(etaSEXP);
     Rcpp::traits::input_parameter< arma::uvec const& >::type which_category(which_categorySEXP);
-    Rcpp::traits::input_parameter< double const >::type time(timeSEXP);
-    Rcpp::traits::input_parameter< Rcpp::LogicalVector const& >::type event(eventSEXP);
+    Rcpp::traits::input_parameter< arma::vec const& >::type time(timeSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type event(eventSEXP);
     Rcpp::traits::input_parameter< double const >::type shape(shapeSEXP);
-    Rcpp::traits::input_parameter< double const >::type eta_weibull(eta_weibullSEXP);
+    Rcpp::traits::input_parameter< arma::vec const& >::type eta_weibull(eta_weibullSEXP);
     Rcpp::traits::input_parameter< arma::mat const& >::type Sigma(SigmaSEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type z(zSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type Z(ZSEXP);
     Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
     Rcpp::traits::input_parameter< size_t const >::type target_size(target_sizeSEXP);
     Rcpp::traits::input_parameter< bool const >::type use_adaptive(use_adaptiveSEXP);
-    rcpp_result_gen = Rcpp::wrap(mixed_mult_logit_n_weibull_term(eta, which_category, time, event, shape, eta_weibull, Sigma, z, order, target_size, use_adaptive));
+    rcpp_result_gen = Rcpp::wrap(mixed_mult_logit_n_weibull_term(eta, which_category, time, event, shape, eta_weibull, Sigma, Z, order, target_size, use_adaptive));
     return rcpp_result_gen;
 END_RCPP
 }
 // mixed_weibull_example
-double mixed_weibull_example(double time, Rcpp::LogicalVector const& event, double shape, double eta, arma::vec const& z, SEXP order, bool use_armadillo);
-RcppExport SEXP _quadLik_mixed_weibull_example(SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP etaSEXP, SEXP zSEXP, SEXP orderSEXP, SEXP use_armadilloSEXP) {
+double mixed_weibull_example(arma::vec const& time, SEXP event, double shape, arma::vec const& eta, SEXP Z, SEXP order, bool use_armadillo);
+RcppExport SEXP _quadLik_mixed_weibull_example(SEXP timeSEXP, SEXP eventSEXP, SEXP shapeSEXP, SEXP etaSEXP, SEXP ZSEXP, SEXP orderSEXP, SEXP use_armadilloSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
-    Rcpp::traits::input_parameter< double >::type time(timeSEXP);
-    Rcpp::traits::input_parameter< Rcpp::LogicalVector const& >::type event(eventSEXP);
+    Rcpp::traits::input_parameter< arma::vec const& >::type time(timeSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type event(eventSEXP);
     Rcpp::traits::input_parameter< double >::type shape(shapeSEXP);
-    Rcpp::traits::input_parameter< double >::type eta(etaSEXP);
-    Rcpp::traits::input_parameter< arma::vec const& >::type z(zSEXP);
+    Rcpp::traits::input_parameter< arma::vec const& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type Z(ZSEXP);
     Rcpp::traits::input_parameter< SEXP >::type order(orderSEXP);
     Rcpp::traits::input_parameter< bool >::type use_armadillo(use_armadilloSEXP);
-    rcpp_result_gen = Rcpp::wrap(mixed_weibull_example(time, event, shape, eta, z, order, use_armadillo));
+    rcpp_result_gen = Rcpp::wrap(mixed_weibull_example(time, event, shape, eta, Z, order, use_armadillo));
     return rcpp_result_gen;
 END_RCPP
 }

@@ -19,7 +19,7 @@ for (workers in 1:2) {
 
 # Time the full R call for a table and a cached rule near the cutoff.
 weibull <- function(order) quadLik::mixed_weibull_example(
-  time = 0.8, event = FALSE, shape = 1.2, eta = -0.2, z = 0.25, order = order, use_armadillo = FALSE)
+  time = 0.8, event = FALSE, shape = 1.2, eta = -0.2, Z = 0.25, order = order, use_armadillo = FALSE)
 reference <- integrate(
   f = function(u) pweibull(q = 0.8, shape = 1.2, scale = exp(x = -0.2 + 0.25 * u),
                             lower.tail = FALSE) * dnorm(x = u),

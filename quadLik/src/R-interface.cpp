@@ -107,11 +107,13 @@ double expected_survival_term_to_R
 //' @param target_size Target batch size for integrand evaluations. Each
 //'   batch contains at least one full set of nodes.
 //' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
-//' @param time Positive finite observation time.
-//' @param event TRUE for an event, FALSE for right censoring.
-//' @param shape Positive finite Weibull shape.
-//' @param eta_weibull Offset in the Weibull log scale.
-//' @param z Numeric vector of Weibull coefficients for the normal vector.
+//' @param time Vector of positive finite observation times.
+//' @param event One indicator per time. Use TRUE or 1 for an event and
+//'   FALSE or 0 for right censoring.
+//' @param shape Positive finite Weibull shape shared by all observations.
+//' @param eta_weibull Vector of Weibull log-scale offsets, one per time.
+//' @param Z Numeric matrix with one row per random effect and one column
+//'   per observation. For one observation, you can supply a vector.
 //' @return A scalar approximation to the expectation.
 //'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
 //'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
@@ -171,22 +173,23 @@ Rcpp::NumericVector mixed_mult_logit_term_grad
 }
 
 //' @details \code{mixed_mult_logit_n_weibull_term()} multiplies the
-//'   integrand by the conditional Weibull density or survival probability.
-//'   The scale is \eqn{\exp(\eta_{\mathrm{weibull}} + z^T u)} for the
-//'   same normal vector \eqn{u}.
+//'   logit integrand by the product of the conditional Weibull contributions.
+//'   Observation \eqn{i} has scale \eqn{\exp(\eta_{\mathrm{weibull},i} + Z_i^T u)},
+//'   where \eqn{Z_i} is column \eqn{i} of \code{Z}. Both models share
+//'   the same normal vector \eqn{u}.
 //' @rdname mixed_mult_logit_term
 //' @export
 // [[Rcpp::export(rng = false)]]
 double mixed_mult_logit_n_weibull_term
   (arma::mat const &eta,
-   arma::uvec const &which_category, double const time, Rcpp::LogicalVector const &event,
-   double const shape, double const eta_weibull,
-   arma::mat const &Sigma, arma::vec const &z, SEXP order,
+   arma::uvec const &which_category, arma::vec const &time, SEXP event,
+   double const shape, arma::vec const &eta_weibull,
+   arma::mat const &Sigma, SEXP Z, SEXP order,
    size_t const target_size = 128, bool const use_adaptive = true){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit(eta, which_category);
-  mixed_weibull_term<false> weibull(time, observed_event(event), shape, eta_weibull, z);
+  mixed_weibull_term<false> weibull(time, observed_events(event), shape, eta_weibull, weibull_design(Z));
   integrands::likelihood_product prob_comb({&logit, &weibull});
   gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
 

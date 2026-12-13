@@ -6,19 +6,22 @@ using namespace quadLik;
 context("conditional Weibull likelihood") {
   test_that("parameter derivatives and adaptation derivatives match differences") {
     simple_mem_stack<double> mem;
-    for(bool event : {false, true}) {
-      arma::vec par{-0.2, 1.3, 0.4, -0.5}, point{0.3, -0.7};
+    for(arma::uword event : {0u, 1u}) {
+      arma::vec par{-0.2, 0.1, 1.3, 0.4, -0.5, 0.2, 0.3}, point{0.3, -0.7};
       auto model = [&](arma::vec const &p) {
-        return mixed_weibull_term<true>(0.6, event, p[1], p[0], p.tail(2));
+        return mixed_weibull_term<true>(
+          arma::vec{0.6, 1.2}, arma::uvec{event, 1-event}, p[2], p.head(2),
+          arma::reshape(p.tail(4), 2, 2));
       };
       auto const term = model(par);
-      double out[5], grad[2], hess[4];
+      expect_true(term.n_out() == 8);
+      double out[8], grad[2], hess[4];
       term.eval(point.memptr(), 1, out, mem);
       double const log_value = term.log_integrand_grad(point.memptr(), grad, mem);
       expect_true(std::abs(std::log(out[0]) - log_value) < 1e-14);
       term.log_integrand_hess(point.memptr(), hess, mem);
       constexpr double step = 1e-5;
-      for(size_t j = 0; j < 4; ++j) {
+      for(size_t j = 0; j < par.n_elem; ++j) {
         arma::vec plus = par, minus = par;
         plus[j] += step;
         minus[j] -= step;

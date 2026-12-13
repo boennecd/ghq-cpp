@@ -2,9 +2,10 @@
 
 - Replace `mixed_probit_example()`, `mixed_mult_logit_n_probit_term()` and
   `mixed_probit_term` with `mixed_weibull_example()`,
-  `mixed_mult_logit_n_weibull_term()` and `mixed_weibull_term`. Supply a
-  positive time, an event indicator and a positive shape. The linear predictor
-  now specifies the log scale. Recompile downstream C++ code.
+  `mixed_mult_logit_n_weibull_term()` and `mixed_weibull_term`. Supply one
+  time, event indicator, log-scale offset and column of `Z` per observation.
+  The cluster shares a positive shape and one vector of random effects.
+  Recompile downstream C++ code.
 
 - In R and C++, `hermite_rule()` returns standard normal nodes and
   probability weights that sum to one.

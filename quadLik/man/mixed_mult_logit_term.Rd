@@ -32,7 +32,7 @@ mixed_mult_logit_n_weibull_term(
   shape,
   eta_weibull,
   Sigma,
-  z,
+  Z,
   order,
   target_size = 128L,
   use_adaptive = TRUE
@@ -55,15 +55,17 @@ batch contains at least one full set of nodes.}
 
 \item{use_adaptive}{Use adaptive quadrature if \code{TRUE}.}
 
-\item{time}{Positive finite observation time.}
+\item{time}{Vector of positive finite observation times.}
 
-\item{event}{TRUE for an event, FALSE for right censoring.}
+\item{event}{One indicator per time. Use TRUE or 1 for an event and
+FALSE or 0 for right censoring.}
 
-\item{shape}{Positive finite Weibull shape.}
+\item{shape}{Positive finite Weibull shape shared by all observations.}
 
-\item{eta_weibull}{Offset in the Weibull log scale.}
+\item{eta_weibull}{Vector of Weibull log-scale offsets, one per time.}
 
-\item{z}{Numeric vector of Weibull coefficients for the normal vector.}
+\item{Z}{Numeric matrix with one row per random effect and one column
+per observation. For one observation, you can supply a vector.}
 }
 \value{
 A scalar approximation to the expectation.
@@ -81,7 +83,8 @@ every observation. The reference category has a linear predictor of zero.
 }
 \details{
 \code{mixed_mult_logit_n_weibull_term()} multiplies the
-  integrand by the conditional Weibull density or survival probability.
-  The scale is \eqn{\exp(\eta_{\mathrm{weibull}} + z^T u)} for the
-  same normal vector \eqn{u}.
+  logit integrand by the product of the conditional Weibull contributions.
+  Observation \eqn{i} has scale \eqn{\exp(\eta_{\mathrm{weibull},i} + Z_i^T u)},
+  where \eqn{Z_i} is column \eqn{i} of \code{Z}. Both models share
+  the same normal vector \eqn{u}.
 }

@@ -76,11 +76,13 @@ expected_survival_term <- function(eta, ws, M, Sigma, order, target_size = 128L,
 #' @param target_size Target batch size for integrand evaluations. Each
 #'   batch contains at least one full set of nodes.
 #' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
-#' @param time Positive finite observation time.
-#' @param event TRUE for an event, FALSE for right censoring.
-#' @param shape Positive finite Weibull shape.
-#' @param eta_weibull Offset in the Weibull log scale.
-#' @param z Numeric vector of Weibull coefficients for the normal vector.
+#' @param time Vector of positive finite observation times.
+#' @param event One indicator per time. Use TRUE or 1 for an event and
+#'   FALSE or 0 for right censoring.
+#' @param shape Positive finite Weibull shape shared by all observations.
+#' @param eta_weibull Vector of Weibull log-scale offsets, one per time.
+#' @param Z Numeric matrix with one row per random effect and one column
+#'   per observation. For one observation, you can supply a vector.
 #' @return A scalar approximation to the expectation.
 #'   \code{mixed_mult_logit_term_grad()} returns the gradient with respect
 #'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
@@ -97,30 +99,36 @@ mixed_mult_logit_term_grad <- function(eta, Sigma, which_category, order, target
 }
 
 #' @details \code{mixed_mult_logit_n_weibull_term()} multiplies the
-#'   integrand by the conditional Weibull density or survival probability.
-#'   The scale is \eqn{\exp(\eta_{\mathrm{weibull}} + z^T u)} for the
-#'   same normal vector \eqn{u}.
+#'   logit integrand by the product of the conditional Weibull contributions.
+#'   Observation \eqn{i} has scale \eqn{\exp(\eta_{\mathrm{weibull},i} + Z_i^T u)},
+#'   where \eqn{Z_i} is column \eqn{i} of \code{Z}. Both models share
+#'   the same normal vector \eqn{u}.
 #' @rdname mixed_mult_logit_term
 #' @export
-mixed_mult_logit_n_weibull_term <- function(eta, which_category, time, event, shape, eta_weibull, Sigma, z, order, target_size = 128L, use_adaptive = TRUE) {
-    .Call(`_quadLik_mixed_mult_logit_n_weibull_term`, eta, which_category, time, event, shape, eta_weibull, Sigma, z, order, target_size, use_adaptive)
+mixed_mult_logit_n_weibull_term <- function(eta, which_category, time, event, shape, eta_weibull, Sigma, Z, order, target_size = 128L, use_adaptive = TRUE) {
+    .Call(`_quadLik_mixed_mult_logit_n_weibull_term`, eta, which_category, time, event, shape, eta_weibull, Sigma, Z, order, target_size, use_adaptive)
 }
 
-#' Integrate a Conditional Weibull Likelihood
+#' Integrate a Weibull Cluster Likelihood
 #'
 #' Compare the pointer and Armadillo interfaces on the same Weibull kernel.
-#' The scale is \eqn{\exp(\eta + z^T U)} for a standard normal vector \eqn{U}.
-#' @param time Positive finite observation time.
-#' @param event TRUE for an event, FALSE for right censoring.
-#' @param shape Positive finite Weibull shape.
-#' @param eta Finite scalar offset.
-#' @param z Finite vector of random-effect coefficients.
+#' Observation \eqn{i} has scale \eqn{\exp(\eta_i + Z_i^T U)}, where
+#' \eqn{Z_i} is column \eqn{i} of \code{Z}. Multiply the conditional
+#' contributions before integrating over the shared standard normal vector
+#' \eqn{U}.
+#' @param time Vector of positive finite observation times.
+#' @param event One indicator per time. Use TRUE or 1 for an event and
+#'   FALSE or 0 for right censoring.
+#' @param shape Positive finite Weibull shape shared by all observations.
+#' @param eta Vector of finite log-scale offsets, one per time.
+#' @param Z Numeric matrix with one row per random effect and one column
+#'   per observation. For one observation, you can supply a vector.
 #' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
 #' @param use_armadillo Use the checked Armadillo quadrature and callback
 #'   interfaces if TRUE. Use the pointer interfaces if FALSE.
-#' @return The marginal event density or survival probability.
+#' @return The marginal likelihood of the cluster.
 #' @export
-mixed_weibull_example <- function(time, event, shape, eta, z, order, use_armadillo = TRUE) {
-    .Call(`_quadLik_mixed_weibull_example`, time, event, shape, eta, z, order, use_armadillo)
+mixed_weibull_example <- function(time, event, shape, eta, Z, order, use_armadillo = TRUE) {
+    .Call(`_quadLik_mixed_weibull_example`, time, event, shape, eta, Z, order, use_armadillo)
 }
 

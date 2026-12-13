@@ -2,20 +2,22 @@
 % Please edit documentation in R/RcppExports.R
 \name{mixed_weibull_example}
 \alias{mixed_weibull_example}
-\title{Integrate a Conditional Weibull Likelihood}
+\title{Integrate a Weibull Cluster Likelihood}
 \usage{
-mixed_weibull_example(time, event, shape, eta, z, order, use_armadillo = TRUE)
+mixed_weibull_example(time, event, shape, eta, Z, order, use_armadillo = TRUE)
 }
 \arguments{
-\item{time}{Positive finite observation time.}
+\item{time}{Vector of positive finite observation times.}
 
-\item{event}{TRUE for an event, FALSE for right censoring.}
+\item{event}{One indicator per time. Use TRUE or 1 for an event and
+FALSE or 0 for right censoring.}
 
-\item{shape}{Positive finite Weibull shape.}
+\item{shape}{Positive finite Weibull shape shared by all observations.}
 
-\item{eta}{Finite scalar offset.}
+\item{eta}{Vector of finite log-scale offsets, one per time.}
 
-\item{z}{Finite vector of random-effect coefficients.}
+\item{Z}{Numeric matrix with one row per random effect and one column
+per observation. For one observation, you can supply a vector.}
 
 \item{order}{Number of Gauss-Hermite nodes per dimension. Supply a positive integer.}
 
@@ -23,9 +25,12 @@ mixed_weibull_example(time, event, shape, eta, z, order, use_armadillo = TRUE)
 interfaces if TRUE. Use the pointer interfaces if FALSE.}
 }
 \value{
-The marginal event density or survival probability.
+The marginal likelihood of the cluster.
 }
 \description{
 Compare the pointer and Armadillo interfaces on the same Weibull kernel.
-The scale is \eqn{\exp(\eta + z^T U)} for a standard normal vector \eqn{U}.
+Observation \eqn{i} has scale \eqn{\exp(\eta_i + Z_i^T U)}, where
+\eqn{Z_i} is column \eqn{i} of \code{Z}. Multiply the conditional
+contributions before integrating over the shared standard normal vector
+\eqn{U}.
 }
