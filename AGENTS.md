@@ -57,7 +57,8 @@ covariance transformations, derivative checks or the vignette.
 - Require the independent script to pass. It compares all entries with a direct
   three-dimensional tensor sum and finite differences of its log likelihood.
   It includes a mixed cluster, a positive singleton, dependent rows and a
-  zero singleton. Confirm convergence under rule refinement.
+  zero singleton. It also exercises each reduction separately. Confirm
+  convergence under rule refinement.
 - Optionally, simulate repeated samples with enough independent clusters and
   design variation to identify all parameters. Start each fit at the truth.
   Report convergence, bias and Monte Carlo standard errors.
