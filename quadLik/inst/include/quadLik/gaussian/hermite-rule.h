@@ -25,7 +25,7 @@ public:
   std::size_t const n_nodes;
 };
 
-/// Immutable nodes and weights for exp(-x*x), valid for the library lifetime.
+/// Standard-normal nodes and probability weights, valid for the library lifetime.
 inline prepared_hermite hermite_rule(int order) {
   if (order < 1)
     throw std::invalid_argument("Supply a positive Hermite order");

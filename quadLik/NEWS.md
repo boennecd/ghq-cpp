@@ -4,6 +4,9 @@
   callback check and verify likelihood gradients and optional Hessians before
   and after integration at several parameter vectors. The vignette checks
   fixed and adaptive Poisson likelihoods and fits an intercept.
+- In R and C++, `hermite_rule()` returns standard normal nodes and
+  probability weights that sum to one.
+
 - The R integration functions now require `order`. Replace the `nodes` and
   `weights` arguments with the number of nodes per dimension. Use
   `hermite_rule(order = 16L)` to inspect a rule in R.
