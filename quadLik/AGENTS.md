@@ -1,5 +1,8 @@
 # Package development
 
+Paths are relative to the package root (`quadLik/`) unless stated otherwise.
+The repository's `AGENTS.md` is a symlink to this file.
+
 - Put reusable C++ headers in `inst/include/quadLik`. Include them as
   `<quadLik/header.h>` from `src`.
 - Keep the integrand independent of the integration measure. Put Gaussian rules,
@@ -75,8 +78,87 @@
 - Derive the Hermite rules from the orthonormal recurrence. Generate the
   tables with `tools/generate-hermite.cpp` when the solver changes.
 
-## Installed guide
+## Test the installed guide with a fresh agent
 
-Run the [fresh-agent regression](../AGENTS.md#test-the-installed-guide-with-a-fresh-agent)
-when requested or when a change can affect custom likelihoods or the installed guide.
+The installed guide in `inst/AGENTS.md` helps users approximate integrals.
 Keep the question and acceptance criteria outside the installed package.
+
+Run this regression when requested or when a change can affect the result.
+Examples include changes to the guide, installation, public headers, quadrature,
+covariance transformations, derivative checks or the vignette.
+
+1. From the repository root, run `R CMD build quadLik`. Install the resulting
+   tarball into a clean library with the package dependencies available.
+   Verify that `system.file("AGENTS.md", package = "quadLik", mustWork = TRUE)`
+   returns the installed guide. Check that the tarball excludes the developer
+   instructions and the scripts in `tools/`.
+2. Start a new subagent with cleared context (`fork_turns="none"` in Codex).
+   Use an empty working directory outside the checkout. Pass **only** the
+   question below, with the installed package path and Rscript path substituted.
+   Do not send the guide, hints, this checklist, earlier code or test results.
+3. Review the returned code. Use the interface below to run the independent
+   checks in the agent's directory. Keep its solution and your adapter
+   outside the checkout.
+4. If a check fails, improve the general installed guidance. Rebuild and repeat
+   with a new agent. Record the results and any limitations in the PR.
+
+### Question
+
+> Can you approximate the likelihood for my model in R so I can estimate
+> beta and Sigma? I have independent clusters. Each cluster has a vector
+> of random effects u drawn from N(0, Sigma). The effects can be correlated.
+> Given u, observations are independent. Each observation is positive with
+> probability sigmoid(x1' beta + z1' u) and zero otherwise. Positive values
+> are exponential with rate exp(x2' beta + z2' u).
+>
+> Use the installed quadLik package at PACKAGE_PATH (Rscript is RSCRIPT_PATH).
+
+### Developer checks
+
+Do not give the agent the interface or the tests. After it finishes, adapt
+its function names, data layout and parameter order as needed. Do not supply
+missing derivatives or dimension reductions.
+
+In the solution directory, provide `model.R` with `fit_terms(clusters, beta, Sigma)`.
+Each cluster has `y`, `X1`, `X2`, `Z1` and `Z2` with one row per observation.
+Return a list with scalar `logLik`, vector `gradient` and matrix `hessian`.
+Use beta followed by `Sigma[lower.tri(x = Sigma, diag = TRUE)]` in column order.
+
+Run `Rscript /path/to/checkout/quadLik/tools/check-agent.R` with the same library.
+
+### Acceptance criteria
+
+- Verify that the agent used the installed package. Require successful calls to
+  `check_adaptive_derivatives()` and `check_extended_derivatives()`. Check the
+  full likelihood Hessian, including covariance parameters, before and after
+  integration. Inspect the results for several parameter vectors.
+- Verify that the solution uses `quadLik::log_likelihood()` or
+  `quadLik::add_log_likelihood()` on raw integrals. Check that the agent
+  transforms each contribution once and sums in common parameter coordinates.
+- Inspect the executed branches. This model has at most `2 m` predictor rows,
+  or m plus the number of positive outcomes if unused rows are omitted.
+  For fewer rows than random effects and full row rank, expect integration
+  over `Z u` with covariance `Z Sigma Z'` for stacked Z.
+  Check the handling of dependent rows. An equivalent smaller basis is valid.
+  Check that the agent differentiates in predictor space when X has fewer
+  rows than columns. Verify both Jacobians and their mixed Hessian block.
+- Require the independent script to pass. It compares all entries with a direct
+  three-dimensional tensor sum and finite differences of its log likelihood.
+  It includes a mixed cluster, a positive singleton, dependent rows and a
+  zero singleton. It also exercises each reduction separately. Confirm
+  convergence under rule refinement.
+
+### Optional simulation and parameter recovery
+
+Expose an `order` argument in the adapter for adaptive Gauss-Hermite
+quadrature. From the solution directory, run
+
+```sh
+Rscript /path/to/checkout/quadLik/tools/simulate-agent.R
+```
+
+The script simulates 40 samples of 600 clusters with six observations each.
+Separate random intercepts affect the positive probability and the rate.
+Each fit starts at the true coefficients and covariance. Check the convergence
+count, the effect of increasing the order, and the bias relative to its
+Monte Carlo standard error. Keep this study outside routine package checks.
