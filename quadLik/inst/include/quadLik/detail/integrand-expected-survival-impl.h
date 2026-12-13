@@ -36,19 +36,19 @@ void expected_survival_term<comp_grad>::eval
           lps[j + i * n_points] += m[i + k * n_lps] * points[j + k * n_points];
   }
 
-  for(size_t ij = 0; ij < n_points * n_lps; ++ij)
-    lps[ij] = std::exp(lps[ij]);
-
-  // weight the points
-  for(size_t i = 0; i < n_lps; ++i)
-    for(size_t j = 0; j < n_points; ++j)
-      lps[j + i * n_points] *= -weights[i];
-
-  // compute the weighted sum
+  // Sum each hazard as we evaluate it. Keep the weighted hazards only
+  // when the gradient uses them below.
   std::fill(outs, outs + n_points, 0);
-  for(size_t i = 0; i < n_lps; ++i)
-    for(size_t j = 0; j < n_points; ++j)
-      outs[j] += lps[j + i * n_points];
+  for(size_t i = 0; i < n_lps; ++i){
+    double const weight = -weights[i];
+    for(size_t j = 0; j < n_points; ++j){
+      size_t const idx = j + i * n_points;
+      double const hazard = weight * std::exp(lps[idx]);
+      if constexpr(comp_grad)
+        lps[idx] = hazard;
+      outs[j] += hazard;
+    }
+  }
   for(size_t j = 0; j < n_points; ++j)
     outs[j] = std::exp(outs[j]);
 

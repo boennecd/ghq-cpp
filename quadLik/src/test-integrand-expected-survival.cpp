@@ -40,6 +40,35 @@ arma::mat const V
  */
 
 context("expected_survival_term works as expected") {
+  test_that("each point gets its own survival probability and derivatives") {
+    arma::vec const eta{0.4, -0.3}, weights{0.2, 0.7};
+    arma::mat const design{{1., -0.5}, {0.25, 0.75}};
+    constexpr size_t n{3};
+    // Columns contain the two random effects at the three points.
+    double const points[]{0., 0.5, -0.3, 0., -0.2, 0.8};
+    simple_mem_stack<double> mem;
+    expected_survival_term<false> value(eta, weights, design);
+    expected_survival_term<true> gradient(eta, weights, design);
+    std::vector<double> out(n, -1.), deriv(n * gradient.n_out(), -1.);
+    value.eval(points, n, out.data(), mem);
+    gradient.eval(points, n, deriv.data(), mem);
+
+    for(size_t j = 0; j < n; ++j){
+      double const x = points[j], y = points[n + j];
+      double const h[]{0.2 * std::exp(0.4 + x - 0.5 * y),
+                       0.7 * std::exp(-0.3 + 0.25 * x + 0.75 * y)};
+      double const survival = std::exp(-h[0] - h[1]);
+      expect_true(std::abs(out[j] - survival) < 1e-14);
+      expect_true(std::abs(deriv[j] - survival) < 1e-14);
+      for(size_t i = 0; i < 2; ++i){
+        double const d_eta = -h[i] * survival;
+        expect_true(std::abs(deriv[(1 + i) * n + j] - d_eta) < 1e-14);
+        expect_true(std::abs(deriv[(3 + i) * n + j] - d_eta * x) < 1e-14);
+        expect_true(std::abs(deriv[(5 + i) * n + j] - d_eta * y) < 1e-14);
+      }
+    }
+  }
+
   test_that("the expected survival log integrand and its derivatives agree") {
     simple_mem_stack<double> mem;
     expected_survival_term surv_term(etas, ws, M);
