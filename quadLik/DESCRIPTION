@@ -10,6 +10,7 @@ Description: Provides C++ headers for fixed and adaptive quadrature under
     and Genz-Keister sparse grids. Includes integrands for mixed multinomial
     logit models, conditional Weibull models, and expected survival.
 License: GPL (>= 3)
+Copyright: See the file COPYRIGHTS for details.
 Encoding: UTF-8
 Depends: R (>= 4.0.0)
 Imports: Rcpp
