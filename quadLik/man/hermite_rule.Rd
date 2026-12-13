@@ -2,7 +2,7 @@
 % Please edit documentation in R/RcppExports.R
 \name{hermite_rule}
 \alias{hermite_rule}
-\title{Get a Gauss-Hermite Rule}
+\title{Get a Standard Normal Gauss-Hermite Rule}
 \usage{
 hermite_rule(order)
 }
@@ -10,11 +10,27 @@ hermite_rule(order)
 \item{order}{Positive integer number of nodes.}
 }
 \value{
-A list with ascending nodes \code{x} and weights \code{w} for
-  the weight function \eqn{\exp(-x^2)}.
+A list with ascending standard normal nodes \code{x} and
+  probability weights \code{w}.
 }
 \description{
+For a standard normal variable \eqn{Z}, approximate \eqn{E[f(Z)]} with
+\code{sum(rule$w * f(rule$x))}. The weights sum to one.
+}
+\details{
+The R and C++ functions use the same standard normal convention.
+For a classical rule with weight function \eqn{\exp(-t^2)}, the
+equivalent normal rule multiplies the nodes by \eqn{\sqrt{2}} and
+divides the weights by \eqn{\sqrt{\pi}}. The returned rule already
+includes this normalization. Use its nodes and weights directly.
+
 Orders 1 through 64 use precomputed rules. Larger orders use a cached
 Golub-Welsch rule. Very small tail weights can round to zero in double
 precision. Each R call returns its own copy of the nodes and weights.
+}
+\examples{
+rule <- hermite_rule(order = 3L)
+sum(rule$w)             # 1
+sum(rule$w * rule$x^2)  # 1
+sum(rule$w * rule$x^4)  # 3
 }

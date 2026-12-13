@@ -1,8 +1,8 @@
 test_that(desc = "hermite_rule returns named node and weight vectors", code = {
   rule <- hermite_rule(order = 2L)
   expect_named(object = rule, expected = c("x", "w"))
-  expect_equal(object = rule$x, expected = c(-1, 1) / sqrt(x = 2))
-  expect_equal(object = rule$w, expected = rep(x = sqrt(x = pi) / 2, times = 2L))
+  expect_equal(object = rule$x, expected = c(-1, 1))
+  expect_equal(object = rule$w, expected = c(0.5, 0.5))
 })
 
 test_that(desc = "orders are positive integer scalars", code = {

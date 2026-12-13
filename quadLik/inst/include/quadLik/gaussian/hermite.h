@@ -84,31 +84,23 @@ inline void visit_tensor_batches(hermite_rule_view const &ghq_data_in, size_t n_
   simple_mem_stack<double>::scope batch_memory(mem);
   // get the memory we need
   double * const points
-    {mem.get(2 * n_nodes + n_points * (1 + n_vars + n_out))},
+    {mem.get(n_points * (1 + n_vars + n_out))},
          * const outs{points + n_points * n_vars},
-         * const weights{outs + n_points * n_out},
-         * const ghq_nodes{weights + n_points},
-         * const ghq_weigths{ghq_nodes + n_nodes};
+         * const weights{outs + n_points * n_out};
 
-  // initialize the objects before the computation
+  // The prepared rule already integrates against the standard normal density.
   std::fill(weights, weights + n_points, 1);
-  for(size_t i = 0; i < n_nodes; ++i){
-    ghq_nodes[i] = ghq_data_in.nodes[i] * 1.4142135623731;  // sqrt(2)
-    ghq_weigths[i] = ghq_data_in.weights[i] * 0.564189583547756; // 1 / sqrt(pi)
-  }
-
-  hermite_rule_view const ghq_data_use{ghq_nodes, ghq_weigths, n_nodes};
 
   // the points matrix has a "fixed part" that never changes and set the
   // corresponding weights
   detail::ghq_fill_fixed
     (idx_fix, points + n_points * (n_vars - idx_fix), weights, n_points,
-     ghq_data_use);
+     ghq_data_in);
 
   auto visit = [&](double const *x, double const *w, size_t n) {
     batch(x, w, n, outs);
   };
-  ghq_inner(n_vars, idx_fix, n_points, n_vars, points, weights, ghq_data_use, mem, visit);
+  ghq_inner(n_vars, idx_fix, n_points, n_vars, points, weights, ghq_data_in, mem, visit);
 }
 
 inline void integrate_rule(double * __restrict__ res, hermite_rule_view const &rule, integrand const &problem,
