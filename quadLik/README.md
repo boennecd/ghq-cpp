@@ -4,6 +4,10 @@ quadLik
 <!-- Generated from vignettes/quadLik.Rmd. Run Rscript tools/render-readme.R. -->
 
 [![R-CMD-check](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml)
+[![CRAN
+version](https://www.r-pkg.org/badges/version/quadLik)](https://CRAN.R-project.org/package=quadLik)
+[![CRAN
+downloads](https://cranlogs.r-pkg.org/badges/last-month/quadLik)](https://cranlogs.r-pkg.org/)
 
 Compute expectations under multivariate normal distributions using fixed
 or adaptive Gauss–Hermite quadrature. Define your own integrand in C++,
