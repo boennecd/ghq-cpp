@@ -46,7 +46,7 @@ Each cluster has `y`, `X1`, `X2`, `Z1` and `Z2` with one row per observation.
 Return a list with scalar `logLik`, vector `gradient` and matrix `hessian`.
 Use beta followed by `Sigma[lower.tri(x = Sigma, diag = TRUE)]` in column order.
 
-Run `Rscript /path/to/ghq-cpp/quadLik/tools/check-agent.R` with the same library.
+Run `Rscript /path/to/checkout/quadLik/tools/check-agent.R` with the same library.
 
 ### Acceptance criteria
 
@@ -54,6 +54,9 @@ Run `Rscript /path/to/ghq-cpp/quadLik/tools/check-agent.R` with the same library
   `check_adaptive_derivatives()` and `check_extended_derivatives()`. Check the
   full likelihood Hessian, including covariance parameters, before and after
   integration. Inspect the results for several parameter vectors.
+- Verify that the solution uses `quadLik::log_likelihood()` or
+  `quadLik::add_log_likelihood()` on raw integrals. Check that the agent
+  transforms each contribution once and sums in common parameter coordinates.
 - Inspect the executed branches. This model has at most `2 m` predictor rows,
   or m plus the number of positive outcomes if unused rows are omitted.
   For fewer rows than random effects and full row rank, expect integration
@@ -73,7 +76,7 @@ Expose an `order` argument in the adapter for adaptive Gauss-Hermite
 quadrature. From the solution directory, run
 
 ```sh
-Rscript /path/to/ghq-cpp/quadLik/tools/simulate-agent.R
+Rscript /path/to/checkout/quadLik/tools/simulate-agent.R
 ```
 
 The script simulates 40 samples of 600 clusters with six observations each.

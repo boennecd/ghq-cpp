@@ -131,9 +131,24 @@ The outer product above still contributes mixed likelihood derivatives.
 
 ## Transform the integrated result
 
-For integrated outputs L, D and Q, require a finite positive L.
-Compute `log L`, `g = D / L`, and `H = Q / L - g g'`.
-Map each cluster back to the original parameters before summing.
+Use the C++ helpers in `quadLik/likelihood.h` after integration. They check
+the likelihood and handle numerical extremes in the Hessian. Supply the
+number d of local parameters, including the unique covariance entries.
+
+- For the raw vector from `integrate()`, call
+  `quadLik::log_likelihood(result.data(), result.size(), d)` once, in place.
+  Alternatively, use `quadLik::log_likelihood(rule, problem, workspace, d)`
+  to integrate and transform in one call.
+- For independent clusters in the same parameter coordinates, initialize a
+  separate vector `total` to zero. Call
+  `quadLik::add_log_likelihood(total.data(), raw.data(), raw.size(), d)`
+  for each **raw** integral. This helper transforms and adds in one step.
+- When the cluster uses local coordinates, transform with `log_likelihood()`
+  first. Map its derivatives back as shown below. Then sum the mapped results.
+
+For integrated outputs L, D and Q, the transform gives `log L`,
+`g = D / L` and `H = Q / L - g g'`. Restore any fixed log scale once per
+cluster. Keep `integrate_at` in the derivative check on the raw likelihood scale.
 
 For `S = B Sigma B'`, column E of the covariance Jacobian is
 `vech(B E B')`. Here B is Z for the full row rank reduction.
