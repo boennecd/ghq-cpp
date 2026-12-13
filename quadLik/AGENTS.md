@@ -12,7 +12,7 @@
   standard error small. Estimate the quadrature error with a finer rule.
   Set the tolerance to the quadrature error plus a stated multiple of the
   Monte Carlo standard error. Check that the quadrature error is small.
-- Sweep quadrature levels for every built-in integrand and the logit–probit
+- Sweep quadrature levels for every built-in integrand and the logit–Weibull
   product. Check values and gradients separately, with and without adaptation.
   Use a finer reference and record its discrepancy on refinement.
 - Edit `vignettes/quadLik.Rmd` to change the README. From the package root,
@@ -59,12 +59,6 @@
 
 - The repository uses GNU GPL version 3 or later. The R package declares
   `GPL (>= 3)` in `DESCRIPTION`.
-- Keep the original copyright and GPL version 2-or-later notice in
-  `src/qnorm.c`. The bundled routine requires GPL terms for the combined code.
-  GPLv3 is compatible with the Apache 2.0 license of the `psqn` headers.
-- For a permissively licensed C++ core, keep `qnorm.c` outside the core or
-  replace it with a compatible implementation. Review the remaining source
-  and dependency licenses before choosing a license.
 
 ## Hermite rules
 

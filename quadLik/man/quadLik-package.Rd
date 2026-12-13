@@ -16,15 +16,4 @@ grid for fixed or adaptive integration.
 \author{
 \strong{Maintainer}: Benjamin Christoffersen \email{boennecd@gmail.com} (\href{https://orcid.org/0000-0002-7182-1346}{ORCID})
 
-Authors:
-\itemize{
-  \item Benjamin Christoffersen \email{boennecd@gmail.com} (\href{https://orcid.org/0000-0002-7182-1346}{ORCID})
-}
-
-Other contributors:
-\itemize{
-  \item Ross Ihaka [copyright holder]
-  \item R Core Team \email{R-core@R-project.org} [copyright holder]
-}
-
 }

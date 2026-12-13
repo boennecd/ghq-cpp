@@ -2,9 +2,10 @@
 
 export(expected_survival_term)
 export(hermite_rule)
-export(mixed_mult_logit_n_probit_term)
+export(mixed_mult_logit_n_weibull_term)
 export(mixed_mult_logit_term)
 export(mixed_mult_logit_term_grad)
-export(mixed_probit_example)
+export(mixed_weibull_example)
+export(mixed_weibull_example_grad)
 importFrom(Rcpp,sourceCpp)
 useDynLib(quadLik, .registration = TRUE)
