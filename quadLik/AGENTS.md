@@ -12,7 +12,7 @@
   standard error small. Estimate the quadrature error with a finer rule.
   Set the tolerance to the quadrature error plus a stated multiple of the
   Monte Carlo standard error. Check that the quadrature error is small.
-- Sweep quadrature levels for every built-in integrand and the logit–probit
+- Sweep quadrature levels for every built-in integrand and the logit–Weibull
   product. Check values and gradients separately, with and without adaptation.
   Use a finer reference and record its discrepancy on refinement.
 - Edit `vignettes/quadLik.Rmd` to change the README. From the package root,
@@ -55,16 +55,20 @@
 - Measure overhead before you optimize the Armadillo interface. Keep the
   pointer interface available for performance-sensitive code.
 
-## Licensing
+## Licensing and standalone builds
 
-- The repository uses GNU GPL version 3 or later. The R package declares
-  `GPL (>= 3)` in `DESCRIPTION`.
-- Keep the original copyright and GPL version 2-or-later notice in
-  `src/qnorm.c`. The bundled routine requires GPL terms for the combined code.
-  GPLv3 is compatible with the Apache 2.0 license of the `psqn` headers.
-- For a permissively licensed C++ core, keep `qnorm.c` outside the core or
-  replace it with a compatible implementation. Review the remaining source
-  and dependency licenses before choosing a license.
+- License the headers under `inst/include/quadLik/` under Apache-2.0.
+  Keep the license text in that directory and add an SPDX identifier to
+  each header. Check the provenance and license of new code and data.
+- Keep the package and R bindings under GPL-3.0-or-later. Put installed
+  R adapters in `inst/include/quadLikR/` and include `<RcppArmadillo.h>`
+  before the core headers in R translation units.
+- Keep the core independent of R, Rcpp and RcppArmadillo. Use standalone
+  Armadillo, BLAS and psqn headers without PSQN_W_LAPACK. Never include
+  an R adapter from a core header.
+- Extend `tools/standalone.cpp` when adding a public header. Run the
+  standalone command in the README and the R package tests after changes
+  to the core. Keep the two licensing scopes clear in the vignette.
 
 ## Hermite rules
 

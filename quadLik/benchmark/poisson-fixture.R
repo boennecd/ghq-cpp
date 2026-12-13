@@ -8,5 +8,5 @@ poisson_fixture <- function() {
   }
   model <- chunk(header = "```{Rcpp poisson-example, purl = FALSE}")
   eval(expr = parse(text = chunk(header = "```{r cluster-data, purl = FALSE}")))
-  list(model = model, y = y, eta = eta, Z = Z, Sigma = Sigma)
+  list(model = model, beta = beta0, y = y, X = X, Z = Z, Sigma = Sigma)
 }

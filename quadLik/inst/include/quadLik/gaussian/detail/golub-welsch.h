@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #ifndef QUADLIK_GOLUB_WELSCH_H
 #define QUADLIK_GOLUB_WELSCH_H
 

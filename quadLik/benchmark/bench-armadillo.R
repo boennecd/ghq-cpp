@@ -2,6 +2,7 @@
 # Compare revisions in separate R libraries with the same compiler and BLAS.
 # OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 Rscript --vanilla benchmark/bench-armadillo.R
 Rcpp::sourceCpp(code = '
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/hermite-armadillo.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/quadrature-armadillo.h>

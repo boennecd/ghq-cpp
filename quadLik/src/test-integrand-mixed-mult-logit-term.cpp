@@ -1,5 +1,6 @@
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/hermite.h>
-#include <quadLik/gaussian/transform.h>
+#include <quadLik/gaussian/derivative-check.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
 #include <testthat.h>
 
@@ -35,51 +36,15 @@ arma::uvec const which_cat{0, 1, 2, 3};
  */
 
 context("mixed_mult_logit_term works as expected") {
-  test_that("log_integrand, log_integrand_grad, and log_integrand_x works") {
-    /*
-     log_integrand <- \(x){
-     x <- crossprod(chol(Sigma), x) |> drop()
-     exp_lp <- exp(eta + x)
-     denom <- 1 + colSums(exp_lp)
-     num <- mapply(
-     \(i, j) if(i == 1L) 1 else exp_lp[i - 1L, j], i = which_cat,
-     j = 1:NCOL(eta))
-     sum(log(num / denom))
-     }
-     set.seed(111)
-     dput(point <- runif(n, -1))
-     dput(log_integrand(point))
-     dput(numDeriv::grad(log_integrand, point))
-     dput(numDeriv::hessian(log_integrand, point))
-     */
-
-    constexpr double point[]{0.185962568968534, 0.452962242998183, -0.259155992884189},
-                     true_fn{-6.60961883573595},
-                   true_gr[]{-1.55267270391114, -2.49602740295471, 0.915885878976044},
-                 true_hess[]{-0.905709341570217, -0.613183151058906, 0.374124733829623, -0.613183151058906, -2.82309941652404, 0.35104427634114, 0.374124733829623, 0.35104427634114, -0.278036077869056};
-
+  test_that("the mixed logit log integrand and its derivatives agree") {
     simple_mem_stack<double> mem;
     mixed_mult_logit_term<false> logit_term(eta, which_cat);
     gaussian::rescale_problem<false> prob(Sigma, logit_term);
-
-    expect_true
-      (std::abs(prob.log_integrand(point, mem) - true_fn) <
-        std::abs(true_fn) * 1e-8);
-
-    {
-      double gr[n_vars];
-      expect_true
-        (std::abs(prob.log_integrand_grad(point, gr, mem) - true_fn) <
-          std::abs(true_fn) * 1e-8);
-      for(size_t i = 0; i < n_vars; ++i)
-        expect_true(std::abs(gr[i] - true_gr[i]) < std::abs(true_gr[i]) * 1e-8);
-    }
-
-    double hess[n_vars * n_vars];
-    prob.log_integrand_hess(point, hess, mem);
-    for(size_t i = 0; i < n_vars * n_vars; ++i)
-      expect_true
-        (std::abs(hess[i] - true_hess[i]) < std::abs(true_hess[i]) * 1e-8);
+    std::vector<double> const point{0.185962568968534, 0.452962242998183, -0.259155992884189};
+    // Independent R reference for the log integrand.
+    expect_true(std::abs(prob.log_integrand(point.data(), mem) - (-6.60961883573595)) < 1e-8);
+    expect_true(gaussian::check_adaptive_derivatives(
+      prob, {point, std::vector<double>(n_vars, 0.)}, mem, 0, {}, 1e-9, 1e-8).passed());
   }
 
   test_that("eval works and so does the gradient") {

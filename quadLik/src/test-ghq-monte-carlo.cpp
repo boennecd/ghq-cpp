@@ -1,10 +1,11 @@
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
 #include <testthat.h>
+#include <quadLik/integrand-weibull-term.h>
 #include <quadLik/gaussian/genz-keister-cache.h>
-#include <quadLik/integrand-probit-term.h>
 
 #include <cmath>
 #include <random>
@@ -394,30 +395,34 @@ context("Nested Genz-Keister quadrature") {
     CATCH_REQUIRE_THROWS_AS(quadLik::gaussian::make_genz_keister_grid(512, 16), std::length_error);
   }
 
-  test_that("probit and logit times probit agree with independent Gaussian expectations") {
+  test_that("Weibull and logit times Weibull agree with independent Gaussian expectations") {
     using namespace quadLik;
-    arma::vec const z{0.4, -0.3};
     arma::mat const eta{{0.2, -0.4}, {-0.3, 0.5}};
     arma::uvec const categories{0, 2};
-    mixed_probit_term<> probit(1.2, -0.2, z);
+    mixed_weibull_term<> weibull(arma::vec{0.8, 1.1}, arma::vec{1, 0}, 1.2,
+                                    arma::vec{-0.2, 0.1},
+                                    arma::mat{{0.4, -0.12}, {-0.3, 0.2}});
     mixed_mult_logit_term<> logit(eta, categories);
-    integrands::likelihood_product combined({&logit, &probit});
-    auto const reference = normal_expectation([](double u, double v) {
-      double const p = 0.5 * std::erfc(-(-0.2 + 0.4*u - 0.3*v) / (1.2*std::sqrt(2.)));
+    integrands::likelihood_product combined({&logit, &weibull});
+    auto const cluster = [](double u, double v) {
+      double const q = std::pow(0.8 / std::exp(-0.2 + 0.4*u - 0.3*v), 1.2);
+      double const censored = std::pow(1.1 / std::exp(0.1 - 0.12*u + 0.2*v), 1.2);
+      return 1.2 * q / 0.8 * std::exp(-q - censored);
+    };
+    auto const reference = normal_expectation([&](double u, double v) {
+      double const p = cluster(u, v);
       double const p0 = 1. / (1. + std::exp(0.2+u) + std::exp(-0.3+v));
       double const p2 = std::exp(0.5+v) / (1. + std::exp(-0.4+u) + std::exp(0.5+v));
       return p * p0 * p2;
     });
     simple_mem_stack<double> mem;
-    gaussian::rescale_problem<> joint(covariance, combined), marginal(covariance, probit);
+    gaussian::rescale_problem<> joint(covariance, combined), marginal(covariance, weibull);
     gaussian::adaptive_problem adapted_joint(joint, mem), adapted_marginal(marginal, mem);
     check_expectation(joint, reference, mem);
     check_expectation(adapted_joint, reference, mem);
-    double const sd = std::sqrt(1.2*1.2 + arma::as_scalar(z.t() * covariance * z));
-    double const exact = 0.5 * std::erfc(0.2 / (sd * std::sqrt(2.)));
-    auto const grid = gaussian::make_genz_keister_grid(2, 16);
-    expect_true(std::abs(integrate(grid, marginal, mem)[0] - exact) < 1e-12);
-    expect_true(std::abs(integrate(grid, adapted_marginal, mem)[0] - exact) < 1e-12);
+    auto const density = normal_expectation(cluster);
+    check_expectation(marginal, density, mem);
+    check_expectation(adapted_marginal, density, mem);
   }
 
   test_that("fixed and adaptive nested rules integrate all built-in gradient terms") {
@@ -425,11 +430,13 @@ context("Nested Genz-Keister quadrature") {
     arma::vec const z{0.4, -0.3}, offset{-0.5, 0.2}, weights{0.4, 0.7};
     arma::mat const design{{1., -0.5}, {0.1, 0.7}}, eta{{0.2, -0.4}, {-0.3, 0.5}};
     arma::uvec const categories{0, 2};
-    mixed_probit_term<true> probit(1.2, -0.2, z);
+    mixed_weibull_term<true> weibull(arma::vec{0.8, 1.1}, arma::vec{1, 0}, 1.2,
+                                    arma::vec{-0.2, 0.1},
+                                    arma::mat{{0.4, -0.12}, {-0.3, 0.2}});
     mixed_mult_logit_term<true> logit(eta, categories);
     expected_survival_term<true> survival(offset, weights, design);
-    integrands::likelihood_product combined({&logit, &probit});
-    integrand const *terms[] = {&probit, &logit, &survival, &combined};
+    integrands::likelihood_product combined({&logit, &weibull});
+    integrand const *terms[] = {&weibull, &logit, &survival, &combined};
     simple_mem_stack<double> mem;
     hermite_rule ref(36), coarse(32);
     // Independent 2D combination formula, including repeated 1D rules.

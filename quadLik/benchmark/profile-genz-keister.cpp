@@ -1,11 +1,12 @@
 #ifndef USE_FC_LEN_T
 #define USE_FC_LEN_T
 #endif
+#include <RcppArmadillo.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/genz-keister.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
-#include <quadLik/integrand-probit-term.h>
+#include <quadLik/integrand-weibull-term.h>
 #include <chrono>
 // [[Rcpp::depends(quadLik, psqn, RcppArmadillo)]]
 // [[Rcpp::plugins(cpp17)]]

@@ -1,8 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 #ifndef QUADLIK_QUADRATURE_ARMADILLO_H
 #define QUADLIK_QUADRATURE_ARMADILLO_H
 
 #include "quadrature.h"
-#include <RcppArmadillo.h>
+#include <armadillo>
 #include <algorithm>
 #include <cstdint>
 #include <limits>
