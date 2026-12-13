@@ -52,6 +52,8 @@ context("conditional Weibull likelihood") {
     term.log_integrand_grad(point, grad, mem);
     term.log_integrand_hess(point, hess, mem);
     expect_true(grad[0] == 0);
-    expect_true(hess[0] == 0 && hess[1] == 0 && hess[2] == 0);
+    expect_true(hess[0] == 0);
+    expect_true(hess[1] == 0);
+    expect_true(hess[2] == 0);
   }
 }
