@@ -1,4 +1,4 @@
-#include "r-hermite.h"
+#include <quadLik/gaussian/rcpp-rule.h>
 #include <quadLik/gaussian/hermite-armadillo.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/quadrature-armadillo.h>
@@ -30,28 +30,25 @@ protected:
 //' @param s Positive finite scale.
 //' @param eta Finite scalar offset.
 //' @param z Finite vector of random-effect coefficients.
-//' @param order Positive integer number of nodes. Supply this argument or both
-//'   \code{nodes} and \code{weights}.
-//' @param nodes,weights Hermite nodes and weights for \eqn{\exp(-x^2)}.
+//' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
 //' @param use_armadillo Use the checked Armadillo quadrature and callback
 //'   interfaces if TRUE. Use the pointer interfaces if FALSE.
 //' @return A scalar probability.
 //' @export
 // [[Rcpp::export(rng = false)]]
 double mixed_probit_example(double s, double eta, arma::vec const &z,
-                           SEXP nodes = R_NilValue, SEXP weights = R_NilValue,
-                           bool use_armadillo = true, SEXP order = R_NilValue) {
+                           SEXP order, bool use_armadillo = true) {
   if(!(s > 0) || !std::isfinite(s) || !std::isfinite(eta) || z.is_empty() || !z.is_finite())
     throw std::invalid_argument("Supply a positive scale, a finite offset and finite coefficients");
-  r_hermite_input input(nodes, weights, order);
+  auto const rule = quadLik::gaussian::hermite_order_from_r(order);
 
   quadLik::mixed_probit_term<> term(s, eta, z);
   quadLik::simple_mem_stack<double> mem;
   if(use_armadillo)
-    return quadLik::gaussian::integrate_hermite(input.rule, arma_probit(term), mem)[0];
+    return quadLik::gaussian::integrate_hermite(rule, arma_probit(term), mem)[0];
 
-  quadLik::gaussian::detail::check_tensor_dimensions(input.rule.n_nodes, term.n_vars(), term.n_out(), quadLik::default_batch_size);
+  quadLik::gaussian::detail::check_tensor_dimensions(rule.n_nodes, term.n_vars(), term.n_out(), quadLik::default_batch_size);
   double probability;
-  quadLik::integrate(&probability, input.rule, term, mem);
+  quadLik::integrate(&probability, rule, term, mem);
   return probability;
 }

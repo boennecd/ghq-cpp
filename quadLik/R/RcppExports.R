@@ -27,10 +27,7 @@ hermite_rule <- function(order) {
 #' @param M Numeric matrix with one row per offset and one column per
 #'   component of the normal vector.
 #' @param Sigma Positive-definite covariance matrix of the normal vector.
-#' @param order Positive integer number of nodes. Supply this argument or both
-#'   \code{nodes} and \code{weights}.
-#' @param weights,nodes Numeric weights and nodes of a Gauss-Hermite rule
-#'   for the weight function \eqn{\exp(-x^2)}.
+#' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
 #' @param target_size Target batch size for integrand evaluations. Each
 #'   batch contains at least one full set of nodes.
 #' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
@@ -41,8 +38,8 @@ hermite_rule <- function(order) {
 #'   order = 2L
 #' )
 #' @export
-expected_survival_term <- function(eta, ws, M, Sigma, weights = NULL, nodes = NULL, target_size = 128L, use_adaptive = TRUE, order = NULL) {
-    .Call(`_quadLik_expected_survival_term_to_R`, eta, ws, M, Sigma, weights, nodes, target_size, use_adaptive, order)
+expected_survival_term <- function(eta, ws, M, Sigma, order, target_size = 128L, use_adaptive = TRUE) {
+    .Call(`_quadLik_expected_survival_term_to_R`, eta, ws, M, Sigma, order, target_size, use_adaptive)
 }
 
 #' Integrate Mixed Multinomial Logit Terms
@@ -60,10 +57,7 @@ expected_survival_term <- function(eta, ws, M, Sigma, weights = NULL, nodes = NU
 #'   for the reference category and the row index of \code{eta} for each
 #'   other category.
 #' @param Sigma Positive-definite covariance matrix of the normal vector.
-#' @param order Positive integer number of nodes. Supply this argument or both
-#'   \code{nodes} and \code{weights}.
-#' @param weights,nodes Numeric weights and nodes of a Gauss-Hermite rule
-#'   for the weight function \eqn{\exp(-x^2)}.
+#' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
 #' @param target_size Target batch size for integrand evaluations. Each
 #'   batch contains at least one full set of nodes.
 #' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
@@ -75,14 +69,14 @@ expected_survival_term <- function(eta, ws, M, Sigma, weights = NULL, nodes = NU
 #'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
 #'   expectation.
 #' @export
-mixed_mult_logit_term <- function(eta, Sigma, which_category, weights = NULL, nodes = NULL, target_size = 128L, use_adaptive = TRUE, order = NULL) {
-    .Call(`_quadLik_mixed_mult_logit_term_to_R`, eta, Sigma, which_category, weights, nodes, target_size, use_adaptive, order)
+mixed_mult_logit_term <- function(eta, Sigma, which_category, order, target_size = 128L, use_adaptive = TRUE) {
+    .Call(`_quadLik_mixed_mult_logit_term_to_R`, eta, Sigma, which_category, order, target_size, use_adaptive)
 }
 
 #' @rdname mixed_mult_logit_term
 #' @export
-mixed_mult_logit_term_grad <- function(eta, Sigma, which_category, weights = NULL, nodes = NULL, target_size = 128L, use_adaptive = TRUE, order = NULL) {
-    .Call(`_quadLik_mixed_mult_logit_term_grad`, eta, Sigma, which_category, weights, nodes, target_size, use_adaptive, order)
+mixed_mult_logit_term_grad <- function(eta, Sigma, which_category, order, target_size = 128L, use_adaptive = TRUE) {
+    .Call(`_quadLik_mixed_mult_logit_term_grad`, eta, Sigma, which_category, order, target_size, use_adaptive)
 }
 
 #' @details \code{mixed_mult_logit_n_probit_term()} multiplies the
@@ -91,8 +85,8 @@ mixed_mult_logit_term_grad <- function(eta, Sigma, which_category, weights = NUL
 #'   normal vector.
 #' @rdname mixed_mult_logit_term
 #' @export
-mixed_mult_logit_n_probit_term <- function(eta, which_category, s, eta_probit, Sigma, z, weights = NULL, nodes = NULL, target_size = 128L, use_adaptive = TRUE, order = NULL) {
-    .Call(`_quadLik_mixed_mult_logit_n_probit_term`, eta, which_category, s, eta_probit, Sigma, z, weights, nodes, target_size, use_adaptive, order)
+mixed_mult_logit_n_probit_term <- function(eta, which_category, s, eta_probit, Sigma, z, order, target_size = 128L, use_adaptive = TRUE) {
+    .Call(`_quadLik_mixed_mult_logit_n_probit_term`, eta, which_category, s, eta_probit, Sigma, z, order, target_size, use_adaptive)
 }
 
 #' Integrate a Mixed Probit Probability
@@ -103,14 +97,12 @@ mixed_mult_logit_n_probit_term <- function(eta, which_category, s, eta_probit, S
 #' @param s Positive finite scale.
 #' @param eta Finite scalar offset.
 #' @param z Finite vector of random-effect coefficients.
-#' @param order Positive integer number of nodes. Supply this argument or both
-#'   \code{nodes} and \code{weights}.
-#' @param nodes,weights Hermite nodes and weights for \eqn{\exp(-x^2)}.
+#' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
 #' @param use_armadillo Use the checked Armadillo quadrature and callback
 #'   interfaces if TRUE. Use the pointer interfaces if FALSE.
 #' @return A scalar probability.
 #' @export
-mixed_probit_example <- function(s, eta, z, nodes = NULL, weights = NULL, use_armadillo = TRUE, order = NULL) {
-    .Call(`_quadLik_mixed_probit_example`, s, eta, z, nodes, weights, use_armadillo, order)
+mixed_probit_example <- function(s, eta, z, order, use_armadillo = TRUE) {
+    .Call(`_quadLik_mixed_probit_example`, s, eta, z, order, use_armadillo)
 }
 

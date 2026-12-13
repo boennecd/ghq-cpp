@@ -1,4 +1,4 @@
-#include "r-hermite.h"
+#include <quadLik/gaussian/rcpp-rule.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>
@@ -39,10 +39,7 @@ Rcpp::List hermite_rule_to_R(SEXP order) {
 //' @param M Numeric matrix with one row per offset and one column per
 //'   component of the normal vector.
 //' @param Sigma Positive-definite covariance matrix of the normal vector.
-//' @param order Positive integer number of nodes. Supply this argument or both
-//'   \code{nodes} and \code{weights}.
-//' @param weights,nodes Numeric weights and nodes of a Gauss-Hermite rule
-//'   for the weight function \eqn{\exp(-x^2)}.
+//' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
 //' @param target_size Target batch size for integrand evaluations. Each
 //'   batch contains at least one full set of nodes.
 //' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
@@ -56,22 +53,21 @@ Rcpp::List hermite_rule_to_R(SEXP order) {
 // [[Rcpp::export("expected_survival_term", rng = false)]]
 double expected_survival_term_to_R
   (arma::vec const &eta, arma::vec const &ws,
-   arma::mat const &M, arma::mat const &Sigma, SEXP weights = R_NilValue,
-   SEXP nodes = R_NilValue, size_t const target_size = 128,
-   bool const use_adaptive = true, SEXP order = R_NilValue){
+   arma::mat const &M, arma::mat const &Sigma, SEXP order,
+   size_t const target_size = 128, bool const use_adaptive = true){
   simple_mem_stack<double>::scope scratch(R_mem);
   expected_survival_term<false> surv_term(eta, ws, M);
   gaussian::rescale_problem<false> prob(Sigma, surv_term);
 
-  r_hermite_input input(nodes, weights, order);
+  auto const rule = gaussian::hermite_order_from_r(order);
 
   std::vector<double> res;
   if(use_adaptive){
     gaussian::adaptive_problem prob_adap(prob, R_mem);
-    res = integrate(input.rule, prob_adap, R_mem, target_size);
+    res = integrate(rule, prob_adap, R_mem, target_size);
 
   } else
-    res = integrate(input.rule, prob, R_mem, target_size);
+    res = integrate(rule, prob, R_mem, target_size);
 
   return res[0];
 }
@@ -91,10 +87,7 @@ double expected_survival_term_to_R
 //'   for the reference category and the row index of \code{eta} for each
 //'   other category.
 //' @param Sigma Positive-definite covariance matrix of the normal vector.
-//' @param order Positive integer number of nodes. Supply this argument or both
-//'   \code{nodes} and \code{weights}.
-//' @param weights,nodes Numeric weights and nodes of a Gauss-Hermite rule
-//'   for the weight function \eqn{\exp(-x^2)}.
+//' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
 //' @param target_size Target batch size for integrand evaluations. Each
 //'   batch contains at least one full set of nodes.
 //' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
@@ -109,23 +102,22 @@ double expected_survival_term_to_R
 // [[Rcpp::export("mixed_mult_logit_term", rng = false)]]
 double mixed_mult_logit_term_to_R
   (arma::mat const &eta, arma::mat const &Sigma,
-   arma::uvec const &which_category, SEXP weights = R_NilValue,
-   SEXP nodes = R_NilValue, size_t const target_size = 128,
-   bool const use_adaptive = true, SEXP order = R_NilValue){
+   arma::uvec const &which_category, SEXP order,
+   size_t const target_size = 128, bool const use_adaptive = true){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit_term(eta, which_category);
   gaussian::rescale_problem<false> prob(Sigma, logit_term);
 
-  r_hermite_input input(nodes, weights, order);
+  auto const rule = gaussian::hermite_order_from_r(order);
 
   std::vector<double> res;
   if(use_adaptive){
     gaussian::adaptive_problem prob_adap(prob, R_mem);
-    res = integrate(input.rule, prob_adap, R_mem, target_size);
+    res = integrate(rule, prob_adap, R_mem, target_size);
 
   } else
-    res = integrate(input.rule, prob, R_mem, target_size);
+    res = integrate(rule, prob, R_mem, target_size);
 
   return res[0];
 }
@@ -136,23 +128,22 @@ double mixed_mult_logit_term_to_R
 // [[Rcpp::export(rng = false)]]
 Rcpp::NumericVector mixed_mult_logit_term_grad
   (arma::mat const &eta, arma::mat const &Sigma,
-   arma::uvec const &which_category, SEXP weights = R_NilValue,
-   SEXP nodes = R_NilValue, size_t const target_size = 128,
-   bool const use_adaptive = true, SEXP order = R_NilValue){
+   arma::uvec const &which_category, SEXP order,
+   size_t const target_size = 128, bool const use_adaptive = true){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<true> logit_term(eta, which_category);
   gaussian::rescale_problem<false> prob(Sigma, logit_term);
 
-  r_hermite_input input(nodes, weights, order);
+  auto const rule = gaussian::hermite_order_from_r(order);
 
   std::vector<double> res;
   if(use_adaptive){
     gaussian::adaptive_problem prob_adap(prob, R_mem);
-    res = integrate(input.rule, prob_adap, R_mem, target_size);
+    res = integrate(rule, prob_adap, R_mem, target_size);
 
   } else
-    res = integrate(input.rule, prob, R_mem, target_size);
+    res = integrate(rule, prob, R_mem, target_size);
 
   Rcpp::NumericVector out(res.size() - 1);
   std::copy(res.begin() + 1, res.end(), &out[0]);
@@ -171,9 +162,8 @@ Rcpp::NumericVector mixed_mult_logit_term_grad
 double mixed_mult_logit_n_probit_term
   (arma::mat const &eta,
    arma::uvec const &which_category, double const s, double const eta_probit,
-   arma::mat const &Sigma, arma::vec const &z, SEXP weights = R_NilValue,
-   SEXP nodes = R_NilValue, size_t const target_size = 128,
-   bool const use_adaptive = true, SEXP order = R_NilValue){
+   arma::mat const &Sigma, arma::vec const &z, SEXP order,
+   size_t const target_size = 128, bool const use_adaptive = true){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit(eta, which_category);
@@ -181,15 +171,15 @@ double mixed_mult_logit_n_probit_term
   integrands::likelihood_product prob_comb({&logit, &probit});
   gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
 
-  r_hermite_input input(nodes, weights, order);
+  auto const rule = gaussian::hermite_order_from_r(order);
 
   std::vector<double> res;
   if(use_adaptive){
     gaussian::adaptive_problem prob_adap(prob_scaled, R_mem);
-    res = integrate(input.rule, prob_adap, R_mem, target_size);
+    res = integrate(rule, prob_adap, R_mem, target_size);
 
   } else
-    res = integrate(input.rule, prob_scaled, R_mem, target_size);
+    res = integrate(rule, prob_scaled, R_mem, target_size);
 
   return res[0];
 }

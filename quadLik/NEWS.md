@@ -1,7 +1,10 @@
 # quadLik 0.1.0
 
-- Supply `order` to the R integration examples or use `gaussian::hermite_rule(order)`
-  in C++. Orders 1 through 64 use tables. Larger orders share a cached rule.
+- The R integration functions now require `order`. Replace the `nodes` and
+  `weights` arguments with the number of nodes per dimension. Use
+  `hermite_rule(order = 16L)` to inspect a rule in R.
+- In C++, use `gaussian::hermite_rule(order)`. Orders 1 through 64 use
+  tables. Larger orders share a cached rule.
 
 - The package is now `quadLik`. Change `ghqCpp` to `quadLik` in R calls,
   `LinkingTo`, `Rcpp::depends`, C++ includes, and C++ namespace qualifiers.

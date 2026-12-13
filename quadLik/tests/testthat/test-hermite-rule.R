@@ -34,6 +34,14 @@ test_that(desc = "orders are positive integer scalars", code = {
   for (invalid in list(0, -1, 1.5, NA_integer_, Inf, TRUE, "2", c(1, 2))) {
     expect_error(object = hermite_rule(order = invalid), regexp = "positive integer")
   }
-  expect_error(object = mixed_probit_example(s = 1, eta = 0, z = 1,
-                                             nodes = 0, order = 1L), regexp = "either")
+})
+
+test_that(desc = "R integration functions require order as the rule input", code = {
+  for (fn in list(expected_survival_term, mixed_mult_logit_term,
+                  mixed_mult_logit_term_grad, mixed_mult_logit_n_probit_term,
+                  mixed_probit_example)) {
+    args <- formals(fun = fn)
+    expect_identical(object = args["order"], expected = alist(order = ))
+    expect_false(object = any(c("nodes", "weights") %in% names(x = args)))
+  }
 })

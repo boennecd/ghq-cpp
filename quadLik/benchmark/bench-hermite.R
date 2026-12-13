@@ -17,12 +17,12 @@ for (workers in 1:2) {
   print(x = data.frame(orders = "128/256", workers = workers, median_ns_per_lookup = median(x = ns)))
 }
 
-# Compare end-to-end fixed quadrature with the existing explicit-vector API.
-r <- quadLik::hermite_rule(order = 65L)
-by_order <- function() quadLik::mixed_probit_example(
-  s = 1, eta = 0.5, z = 2, order = 65L, use_armadillo = FALSE)
-by_vectors <- function() quadLik::mixed_probit_example(
-  s = 1, eta = 0.5, z = 2, nodes = r$x, weights = r$w, use_armadillo = FALSE)
-stopifnot(identical(x = by_order(), y = by_vectors()))
-print(x = microbenchmark::microbenchmark(order = by_order(), vectors = by_vectors(),
+# Time the full R call for a table and a cached rule near the cutoff.
+probit <- function(order) quadLik::mixed_probit_example(
+  s = 1, eta = 0.5, z = 2, order = order, use_armadillo = FALSE)
+for (n in 64:65) {
+  stopifnot(abs(x = probit(order = n) - pnorm(q = 0.5 / sqrt(x = 5))) < 1e-12)
+}
+print(x = microbenchmark::microbenchmark(order64 = probit(order = 64L),
+                                         order65 = probit(order = 65L),
                                          times = 1001L, unit = "us"))

@@ -10,22 +10,18 @@ mixed_mult_logit_term(
   eta,
   Sigma,
   which_category,
-  weights = NULL,
-  nodes = NULL,
+  order,
   target_size = 128L,
-  use_adaptive = TRUE,
-  order = NULL
+  use_adaptive = TRUE
 )
 
 mixed_mult_logit_term_grad(
   eta,
   Sigma,
   which_category,
-  weights = NULL,
-  nodes = NULL,
+  order,
   target_size = 128L,
-  use_adaptive = TRUE,
-  order = NULL
+  use_adaptive = TRUE
 )
 
 mixed_mult_logit_n_probit_term(
@@ -35,11 +31,9 @@ mixed_mult_logit_n_probit_term(
   eta_probit,
   Sigma,
   z,
-  weights = NULL,
-  nodes = NULL,
+  order,
   target_size = 128L,
-  use_adaptive = TRUE,
-  order = NULL
+  use_adaptive = TRUE
 )
 }
 \arguments{
@@ -52,16 +46,12 @@ nonreference category and one column per observation.}
 for the reference category and the row index of \code{eta} for each
 other category.}
 
-\item{weights, nodes}{Numeric weights and nodes of a Gauss-Hermite rule
-for the weight function \eqn{\exp(-x^2)}.}
+\item{order}{Number of Gauss-Hermite nodes per dimension. Supply a positive integer.}
 
 \item{target_size}{Target batch size for integrand evaluations. Each
 batch contains at least one full set of nodes.}
 
 \item{use_adaptive}{Use adaptive quadrature if \code{TRUE}.}
-
-\item{order}{Positive integer number of nodes. Supply this argument or both
-\code{nodes} and \code{weights}.}
 
 \item{s}{Positive scale of the probit term.}
 
