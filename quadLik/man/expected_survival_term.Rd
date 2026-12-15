@@ -11,7 +11,8 @@ expected_survival_term(
   Sigma,
   order,
   target_size = 128L,
-  use_adaptive = TRUE
+  use_adaptive = TRUE,
+  method = "hermite"
 )
 }
 \arguments{
@@ -24,12 +25,18 @@ component of the normal vector.}
 
 \item{Sigma}{Positive-definite covariance matrix of the normal vector.}
 
-\item{order}{Number of Gauss-Hermite nodes per dimension. Supply a positive integer.}
+\item{order}{For Gauss-Hermite quadrature, supply the number of nodes per
+dimension as a positive integer. For Genz-Keister quadrature, supply an
+integer sparse-grid level from 1 to 16.}
 
-\item{target_size}{Target batch size for integrand evaluations. Each
+\item{target_size}{Target batch size for integrand evaluations. A tensor
 batch contains at least one full set of nodes.}
 
 \item{use_adaptive}{Use adaptive quadrature if \code{TRUE}.}
+
+\item{method}{Use \code{"hermite"} for a tensor Gauss-Hermite rule or
+\code{"genz_keister"} for a cached Genz-Keister sparse grid. Sparse grids
+use signed weights. Check the result at a finer level before taking logs.}
 }
 \value{
 A scalar approximation to the expectation.
@@ -44,5 +51,9 @@ for a centered normal vector \eqn{u} with covariance \code{Sigma}.
 expected_survival_term(
   eta = 0, ws = 1, M = matrix(data = 0), Sigma = matrix(data = 1),
   order = 2L
+)
+expected_survival_term(
+  eta = 0, ws = 1, M = matrix(data = c(0.3, 0.2), nrow = 1L),
+  Sigma = diag(x = 2L), order = 6L, method = "genz_keister"
 )
 }

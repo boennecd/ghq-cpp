@@ -42,8 +42,13 @@ hermite_rule <- function(order) {
 #' @param M Numeric matrix with one row per offset and one column per
 #'   component of the normal vector.
 #' @param Sigma Positive-definite covariance matrix of the normal vector.
-#' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
-#' @param target_size Target batch size for integrand evaluations. Each
+#' @param order For Gauss-Hermite quadrature, supply the number of nodes per
+#'   dimension as a positive integer. For Genz-Keister quadrature, supply an
+#'   integer sparse-grid level from 1 to 16.
+#' @param method Use \code{"hermite"} for a tensor Gauss-Hermite rule or
+#'   \code{"genz_keister"} for a cached Genz-Keister sparse grid. Sparse grids
+#'   use signed weights. Check the result at a finer level before taking logs.
+#' @param target_size Target batch size for integrand evaluations. A tensor
 #'   batch contains at least one full set of nodes.
 #' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
 #' @return A scalar approximation to the expectation.
@@ -52,9 +57,13 @@ hermite_rule <- function(order) {
 #'   eta = 0, ws = 1, M = matrix(data = 0), Sigma = matrix(data = 1),
 #'   order = 2L
 #' )
+#' expected_survival_term(
+#'   eta = 0, ws = 1, M = matrix(data = c(0.3, 0.2), nrow = 1L),
+#'   Sigma = diag(x = 2L), order = 6L, method = "genz_keister"
+#' )
 #' @export
-expected_survival_term <- function(eta, ws, M, Sigma, order, target_size = 128L, use_adaptive = TRUE) {
-    .Call(`_quadLik_expected_survival_term_to_R`, eta, ws, M, Sigma, order, target_size, use_adaptive)
+expected_survival_term <- function(eta, ws, M, Sigma, order, target_size = 128L, use_adaptive = TRUE, method = "hermite") {
+    .Call(`_quadLik_expected_survival_term_to_R`, eta, ws, M, Sigma, order, target_size, use_adaptive, method)
 }
 
 #' Integrate Mixed Multinomial Logit Terms
@@ -72,10 +81,7 @@ expected_survival_term <- function(eta, ws, M, Sigma, order, target_size = 128L,
 #'   for the reference category and the row index of \code{eta} for each
 #'   other category.
 #' @param Sigma Positive-definite covariance matrix of the normal vector.
-#' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
-#' @param target_size Target batch size for integrand evaluations. Each
-#'   batch contains at least one full set of nodes.
-#' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
+#' @inheritParams expected_survival_term
 #' @param time Vector of positive finite observation times.
 #' @param event Numeric vector with one indicator per time. Use 1 for an event and
 #'   0 for right censoring.
@@ -88,14 +94,14 @@ expected_survival_term <- function(eta, ws, M, Sigma, order, target_size = 128L,
 #'   to \code{eta} in column order. Its \code{"Value"} attribute gives the
 #'   expectation.
 #' @export
-mixed_mult_logit_term <- function(eta, Sigma, which_category, order, target_size = 128L, use_adaptive = TRUE) {
-    .Call(`_quadLik_mixed_mult_logit_term_to_R`, eta, Sigma, which_category, order, target_size, use_adaptive)
+mixed_mult_logit_term <- function(eta, Sigma, which_category, order, target_size = 128L, use_adaptive = TRUE, method = "hermite") {
+    .Call(`_quadLik_mixed_mult_logit_term_to_R`, eta, Sigma, which_category, order, target_size, use_adaptive, method)
 }
 
 #' @rdname mixed_mult_logit_term
 #' @export
-mixed_mult_logit_term_grad <- function(eta, Sigma, which_category, order, target_size = 128L, use_adaptive = TRUE) {
-    .Call(`_quadLik_mixed_mult_logit_term_grad`, eta, Sigma, which_category, order, target_size, use_adaptive)
+mixed_mult_logit_term_grad <- function(eta, Sigma, which_category, order, target_size = 128L, use_adaptive = TRUE, method = "hermite") {
+    .Call(`_quadLik_mixed_mult_logit_term_grad`, eta, Sigma, which_category, order, target_size, use_adaptive, method)
 }
 
 #' @details \code{mixed_mult_logit_n_weibull_term()} multiplies the
@@ -105,8 +111,8 @@ mixed_mult_logit_term_grad <- function(eta, Sigma, which_category, order, target
 #'   the same normal vector \eqn{u}.
 #' @rdname mixed_mult_logit_term
 #' @export
-mixed_mult_logit_n_weibull_term <- function(eta, which_category, time, event, shape, eta_weibull, Sigma, Z, order, target_size = 128L, use_adaptive = TRUE) {
-    .Call(`_quadLik_mixed_mult_logit_n_weibull_term`, eta, which_category, time, event, shape, eta_weibull, Sigma, Z, order, target_size, use_adaptive)
+mixed_mult_logit_n_weibull_term <- function(eta, which_category, time, event, shape, eta_weibull, Sigma, Z, order, target_size = 128L, use_adaptive = TRUE, method = "hermite") {
+    .Call(`_quadLik_mixed_mult_logit_n_weibull_term`, eta, which_category, time, event, shape, eta_weibull, Sigma, Z, order, target_size, use_adaptive, method)
 }
 
 #' Integrate a Weibull Cluster Likelihood
@@ -123,22 +129,39 @@ mixed_mult_logit_n_weibull_term <- function(eta, which_category, time, event, sh
 #' @param eta Vector of finite log-scale offsets, one per time.
 #' @param Z Numeric matrix with one row per random effect and one column
 #'   per observation. Use a one-column matrix for one observation.
-#' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
-#' @param use_armadillo Use the checked Armadillo quadrature and callback
-#'   interfaces if TRUE. Use the pointer interfaces if FALSE.
+#' @inheritParams expected_survival_term
+#' @param use_armadillo Use the checked Armadillo callback if TRUE. Use the
+#'   pointer callback if FALSE.
 #' @return \code{mixed_weibull_example()} returns the marginal cluster likelihood.
 #'   \code{mixed_weibull_example_grad()} returns a list with the likelihood
 #'   in \code{value} and its derivatives in the vector \code{eta}, scalar
 #'   \code{shape} and matrix \code{Z}. Each derivative has the dimensions
 #'   of the corresponding input.
+#' @examples
+#' # Three observations share one random effect. The second is right censored.
+#' time <- c(0.7, 1.1, 0.9)
+#' event <- c(1, 0, 1)
+#' eta <- c(-0.2, 0.1, 0.3)
+#' Z <- matrix(data = c(0.35, -0.2, 0.15), nrow = 1L)
+#' tensor <- mixed_weibull_example(
+#'   time = time, event = event, shape = 1.3, eta = eta, Z = Z, order = 32L
+#' )
+#' sparse <- mixed_weibull_example_grad(
+#'   time = time, event = event, shape = 1.3, eta = eta, Z = Z,
+#'   order = 10L, method = "genz_keister"
+#' )
+#' # Both rules give a likelihood of about 0.111.
+#' c(hermite = tensor, genz_keister = sparse$value)
+#' # Each entry is the likelihood derivative for one log-scale offset.
+#' sparse$eta
 #' @export
-mixed_weibull_example <- function(time, event, shape, eta, Z, order, use_armadillo = TRUE) {
-    .Call(`_quadLik_mixed_weibull_example`, time, event, shape, eta, Z, order, use_armadillo)
+mixed_weibull_example <- function(time, event, shape, eta, Z, order, use_armadillo = TRUE, method = "hermite") {
+    .Call(`_quadLik_mixed_weibull_example`, time, event, shape, eta, Z, order, use_armadillo, method)
 }
 
 #' @rdname mixed_weibull_example
 #' @export
-mixed_weibull_example_grad <- function(time, event, shape, eta, Z, order, use_armadillo = TRUE) {
-    .Call(`_quadLik_mixed_weibull_example_grad`, time, event, shape, eta, Z, order, use_armadillo)
+mixed_weibull_example_grad <- function(time, event, shape, eta, Z, order, use_armadillo = TRUE, method = "hermite") {
+    .Call(`_quadLik_mixed_weibull_example_grad`, time, event, shape, eta, Z, order, use_armadillo, method)
 }
 
