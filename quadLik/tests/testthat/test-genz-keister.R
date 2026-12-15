@@ -13,7 +13,7 @@ test_that(desc = "level two uses the five-point sparse grid in two dimensions", 
                expected = exact, tolerance = 1e-14)
   # Validate the R scalar before converting to the C++ integer order.
   for (bad in list(0, -1, 1.5, 2^31, NA_integer_, Inf, TRUE, "2", c(1, 2),
-                   matrix(data = 2), factor(x = 1))) {
+                   matrix(data = 2), array(data = 2, dim = c(1L, 1L, 1L)), factor(x = 1))) {
     expect_error(object = survival(order = bad, method = "hermite"),
                  regexp = "positive integer")
     expect_error(object = survival(order = bad, method = "genz_keister"),
