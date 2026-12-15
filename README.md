@@ -1,9 +1,9 @@
-quadLik
+Integrate out Gaussian random effects with quadLik
 ================
 
-<!-- Generated from vignettes/quadLik.Rmd. Run Rscript tools/render-readme.R. -->
+<!-- Generated from quadLik/vignettes/quadLik.Rmd. Run Rscript create-vignette.R. -->
 
-[![R-CMD-check](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml)
+[![R-CMD-check](https://github.com/boennecd/quadLik/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/boennecd/quadLik/actions/workflows/R-CMD-check.yaml)
 [![CRAN
 version](https://www.r-pkg.org/badges/version/quadLik)](https://CRAN.R-project.org/package=quadLik)
 [![CRAN
@@ -16,16 +16,16 @@ against a reference.
 
 ## License and standalone C++ use
 
-The [C++ core](inst/include/quadLik/LICENSE) in `inst/include/quadLik/`
-uses Apache License 2.0. The R package, including the R API and the
-adapters in `inst/include/quadLikR/`, uses GPL version 3 or later. Each
-dependency retains its own license.
+The [C++ core](quadLik/inst/include/quadLik/LICENSE) in
+`inst/include/quadLik/` uses Apache License 2.0. The R package,
+including the R API and the adapters in `inst/include/quadLikR/`, uses
+GPL version 3 or later. Each dependency retains its own license.
 
-For standalone C++, include `<quadLik/core.h>`. Install Armadillo and BLAS. Set
-`PSQN_INCLUDE` to the `inst/include` directory of the psqn 0.3.2 source
-tree. Leave `PSQN_W_LAPACK` undefined. From the `quadLik` directory in a
-repository checkout, compile and run the [standalone
-example](tools/standalone.cpp).
+For standalone C++, include `<quadLik/core.h>`. Install Armadillo and
+BLAS. Set `PSQN_INCLUDE` to the `inst/include` directory of the psqn
+0.3.2 source tree. Leave `PSQN_W_LAPACK` undefined. From the `quadLik`
+directory in a repository checkout, compile and run the [standalone
+example](quadLik/tools/standalone.cpp).
 
 ``` sh
 g++ -std=c++17 -Iinst/include -I"$PSQN_INCLUDE" tools/standalone.cpp -larmadillo -lblas -o standalone
@@ -35,31 +35,14 @@ g++ -std=c++17 -Iinst/include -I"$PSQN_INCLUDE" tools/standalone.cpp -larmadillo
 ## Install
 
 Use R 4.4.0 or later and the R package build tools for your platform.
-Install the development version from GitHub with `remotes`.
+Install the development version from GitHub with `remotes`. Include the
+suggested packages to build the vignette and run the benchmarks.
 
 ``` r
-remotes::install_github(repo = "boennecd/ghq-cpp", subdir = "quadLik")
-install.packages(pkgs = "microbenchmark")
+remotes::install_github(repo = "boennecd/quadLik", subdir = "quadLik",
+                        dependencies = TRUE, build_vignettes = TRUE)
+vignette(topic = "quadLik", package = "quadLik")
 ```
-
-## Choose the integration measure
-
-For Rcpp, include `<quadLik.h>`. This GPL-licensed header includes
-`<RcppArmadillo.h>` before the core and provides the R adapters.
-
-Derive from `quadLik::integrand` or `quadLik::arma_integrand`. The
-callback evaluates the function at the supplied points. The rule defines
-the domain and the weights. Pass the rule to `quadLik::integrate()`.
-
-For a Gaussian expectation, use a rule from `quadLik::gaussian`. That
-namespace also provides covariance transformations and mode adaptation.
-A downstream rule for another measure can define
-`integrate_rule(out, rule, problem, workspace)` in its own C++ namespace
-and use the same integrand.
-
-Use `quadLik::integrands::likelihood_product` to multiply likelihood
-factors. For parameter derivatives, each factor must be strictly
-positive. Supply its value first, followed by its derivatives.
 
 ## Use the Armadillo interface
 
@@ -345,7 +328,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 1.353
+    ## [1] 1.803
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -456,7 +439,7 @@ data.frame(reference, refinement_gap = abs(reference - reference_check),
 ```
 
     ##     reference refinement_gap monte_carlo        mc_se difference_in_se
-    ## 1 0.003905018   2.558717e-17 0.003903462 3.130707e-06       -0.4970456
+    ## 1 0.003905018   2.428613e-17 0.003903462 3.130707e-06       -0.4970456
 
 The two million independent draws check the scale of the reference. The
 Monte Carlo uncertainty exceeds the differences between the most
@@ -489,7 +472,7 @@ measure_setting <- function(grid, adaptive) {
 results <- Map(f = measure_setting, grid = settings$grid, adaptive = settings$adaptive)
 ```
 
-<img src="man/figures/README-speed-and-error-1.png" alt="Absolute Poisson likelihood error versus median runtime for fixed and adaptive tensor and Genz–Keister rules"  />
+<img src="quadLik/man/figures/README-speed-and-error-1.png" alt="Absolute Poisson likelihood error versus median runtime for fixed and adaptive tensor and Genz–Keister rules"  />
 
 The plot uses selected levels. The signed sparse-grid error can rise on
 refinement. On this cluster, adaptive Genz–Keister has absolute
@@ -499,7 +482,7 @@ from 1 through 16 against a finer tensor reference. At level 8 the
 sparse rule uses 381 points. The tensor rule uses 512. Reusing the
 sparse grid reduces runtime, but gives the same estimate. For absolute
 error below $10^{-9}$, only the tensor rule met the target on this
-fixture. See the [Poisson benchmark](benchmark/README.md).
+fixture. See the [Poisson benchmark](quadLik/benchmark/README.md).
 
 ## Compare mixed logit at a fixed gradient accuracy
 
@@ -574,14 +557,14 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1360.014
-    ## 2 Genz–Keister              7   2033       4.850810e-08   280.478
+    ## 1       Tensor              6   7776       9.992947e-08  1723.653
+    ## 2 Genz–Keister              7   2033       4.850810e-08   446.815
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
-per call and tensor visits 7,776. At this accuracy, Genz–Keister was 4.8
+per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.9
 times as fast in this run. The [five-model
-benchmark](benchmark/README.md) also compares other orders and includes
-grid construction.
+benchmark](quadLik/benchmark/README.md) also compares other orders and
+includes grid construction.
 
 The plot follows both adaptive rules from 1 through 9 nodes per
 dimension or sparse-grid levels. The dotted line marks the gradient
@@ -589,7 +572,7 @@ target. Each point is the median of 31 calls with a fresh mode fit and a
 prepared rule. Errors below the discrepancy between the two reference
 gradients are unresolved.
 
-<img src="man/figures/README-logit-speed-and-error-1.png" alt="Maximum absolute mixed-logit gradient error versus median runtime for adaptive tensor and Genz–Keister quadrature. A horizontal line marks the target of 1e-7."  />
+<img src="quadLik/man/figures/README-logit-speed-and-error-1.png" alt="Maximum absolute mixed-logit gradient error versus median runtime for adaptive tensor and Genz–Keister quadrature. A horizontal line marks the target of 1e-7."  />
 
 ## Use the pointer interface
 
@@ -785,9 +768,10 @@ arguments. Use a one-column matrix for `Z` when the cluster has one
 observation.
 
 Set `use_armadillo = FALSE` to use the pointer interface with the [same
-kernel](src/weibull-example.cpp). In C++, use `mixed_weibull_term<true>`
-to compute the likelihood and its derivatives with respect to the
-offsets, the common shape and the entries of `Z` in column order.
+kernel](quadLik/src/weibull-example.cpp). In C++, use
+`mixed_weibull_term<true>` to compute the likelihood and its derivatives
+with respect to the offsets, the common shape and the entries of `Z` in
+column order.
 
 ## Try a built-in integrand from R
 
@@ -810,8 +794,9 @@ quadLik::expected_survival_term(
 
 ## Use the C++ headers in an R package
 
-With `<quadLik.h>`, you can pass an R list to `integrate_hermite_r_rule()`.
-If you include individual core headers, include `<RcppArmadillo.h>` first.
+With `<quadLik.h>`, you can pass an R list to
+`integrate_hermite_r_rule()`. If you include individual core headers,
+include `<RcppArmadillo.h>` first.
 
 Copy the C++ files you tried with `sourceCpp()` into the package’s `src`
 directory. Keep the `Rcpp::export` attributes.
@@ -819,7 +804,7 @@ directory. Keep the `Rcpp::export` attributes.
 Add the following fields to `DESCRIPTION`. Merge the dependencies with
 the package’s existing entries.
 
-```dcf
+``` dcf
 Imports: Rcpp
 LinkingTo: quadLik, psqn, Rcpp, RcppArmadillo
 ```
@@ -827,7 +812,7 @@ LinkingTo: quadLik, psqn, Rcpp, RcppArmadillo
 Add the following line to `src/Makevars` and to `src/Makevars.win` if
 you use that file. Keep any existing compiler flags and libraries.
 
-```make
+``` make
 PKG_LIBS = $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
 ```
 
@@ -853,3 +838,35 @@ export(second_moment)
 If you use roxygen2, add the namespace directives and exports in roxygen
 comments and regenerate `NAMESPACE`. Install the package to call the
 exported functions from R.
+
+## Choose the integration measure
+
+For Rcpp, include `<quadLik.h>`. This GPL-licensed header includes
+`<RcppArmadillo.h>` before the core and provides the R adapters.
+
+Derive from `quadLik::integrand` or `quadLik::arma_integrand`. The
+callback evaluates the function at the supplied points. The rule defines
+the domain and the weights. Pass the rule to `quadLik::integrate()`.
+
+For a Gaussian expectation, use a rule from `quadLik::gaussian`. That
+namespace also provides covariance transformations and mode adaptation.
+A downstream rule for another measure can define
+`integrate_rule(out, rule, problem, workspace)` in its own C++ namespace
+and use the same integrand.
+
+Use `quadLik::integrands::likelihood_product` to multiply positive
+likelihood factors. In each factor’s `eval()`, return the value first
+and then its parameter derivatives. For two factors $f$ and $g$, the
+product returns $fg$, $g\nabla f$ and $f\nabla g$, in that order. Add
+the corresponding gradient entries for parameters that both factors use.
+
+For a full parameter Hessian, implement a joint `eval()`. The product
+scales each factor’s second derivatives, but it does not compute the
+cross terms between factors. For example, if $f$ depends on $a$ and $g$
+depends on $b$, the mixed derivative of $fg$ is
+$(\partial f/\partial a)(\partial g/\partial b)$. Compute this term at
+each point before integration.
+
+For adaptation, `log_integrand_grad()` and `log_integrand_hess()` sum
+the derivatives of the log factors with respect to the integration
+variables.

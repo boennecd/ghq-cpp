@@ -1,27 +1,27 @@
 ---
-title: "quadLik"
+title: "Integrate out Gaussian random effects with quadLik"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{How to integrate out Gaussian random effects in R}
+  %\VignetteIndexEntry{Integrate out Gaussian random effects with quadLik}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
 ```{r readme-figures, include = FALSE, purl = FALSE}
 package_file <- function(path) {
-  if (knitr::pandoc_to(fmt = "gfm")) return(path)
-  paste0("https://github.com/boennecd/ghq-cpp/blob/main/quadLik/", path)
+  if (knitr::pandoc_to(fmt = "gfm")) return(file.path("quadLik", path))
+  paste0("https://github.com/boennecd/quadLik/blob/main/quadLik/", path)
 }
 if (knitr::pandoc_to(fmt = "gfm")) {
-  knitr::opts_knit$set(base.dir = normalizePath(path = "..", mustWork = TRUE))
-  knitr::opts_chunk$set(fig.path = "man/figures/README-")
+  knitr::opts_knit$set(base.dir = normalizePath(path = "../..", mustWork = TRUE))
+  knitr::opts_chunk$set(fig.path = "quadLik/man/figures/README-")
 }
 ```
 
 ```{asis, echo = knitr::pandoc_to(fmt = "gfm")}
-<!-- Generated from vignettes/quadLik.Rmd. Run Rscript tools/render-readme.R. -->
+<!-- Generated from quadLik/vignettes/quadLik.Rmd. Run Rscript create-vignette.R. -->
 
-[![R-CMD-check](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/boennecd/ghq-cpp/actions/workflows/R-CMD-check.yaml)
+[![R-CMD-check](https://github.com/boennecd/quadLik/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/boennecd/quadLik/actions/workflows/R-CMD-check.yaml)
 [![CRAN version](https://www.r-pkg.org/badges/version/quadLik)](https://CRAN.R-project.org/package=quadLik)
 [![CRAN downloads](https://cranlogs.r-pkg.org/badges/last-month/quadLik)](https://cranlogs.r-pkg.org/)
 ```
@@ -51,30 +51,14 @@ g++ -std=c++17 -Iinst/include -I"$PSQN_INCLUDE" tools/standalone.cpp -larmadillo
 ## Install
 
 Use R 4.4.0 or later and the R package build tools for your platform.
-Install the development version from GitHub with `remotes`.
+Install the development version from GitHub with `remotes`. Include the
+suggested packages to build the vignette and run the benchmarks.
 
 ```{r, eval = FALSE, purl = FALSE}
-remotes::install_github(repo = "boennecd/ghq-cpp", subdir = "quadLik")
-install.packages(pkgs = "microbenchmark")
+remotes::install_github(repo = "boennecd/quadLik", subdir = "quadLik",
+                        dependencies = TRUE, build_vignettes = TRUE)
+vignette(topic = "quadLik", package = "quadLik")
 ```
-
-## Choose the integration measure
-
-For Rcpp, include `<quadLik.h>`. This GPL-licensed header includes
-`<RcppArmadillo.h>` before the core and provides the R adapters.
-
-Derive from `quadLik::integrand` or `quadLik::arma_integrand`.
-The callback evaluates the function at the supplied points. The rule defines
-the domain and the weights. Pass the rule to `quadLik::integrate()`.
-
-For a Gaussian expectation, use a rule from `quadLik::gaussian`. That
-namespace also provides covariance transformations and mode adaptation.
-A downstream rule for another measure can define `integrate_rule(out, rule,
-problem, workspace)` in its own C++ namespace and use the same integrand.
-
-Use `quadLik::integrands::likelihood_product` to multiply likelihood factors.
-For parameter derivatives, each factor must be strictly positive. Supply its
-value first, followed by its derivatives.
 
 ## Use the Armadillo interface
 
@@ -828,3 +812,32 @@ export(second_moment)
 If you use roxygen2, add the namespace directives and exports in roxygen
 comments and regenerate `NAMESPACE`. Install the package to call the
 exported functions from R.
+
+## Choose the integration measure
+
+For Rcpp, include `<quadLik.h>`. This GPL-licensed header includes
+`<RcppArmadillo.h>` before the core and provides the R adapters.
+
+Derive from `quadLik::integrand` or `quadLik::arma_integrand`.
+The callback evaluates the function at the supplied points. The rule defines
+the domain and the weights. Pass the rule to `quadLik::integrate()`.
+
+For a Gaussian expectation, use a rule from `quadLik::gaussian`. That
+namespace also provides covariance transformations and mode adaptation.
+A downstream rule for another measure can define `integrate_rule(out, rule,
+problem, workspace)` in its own C++ namespace and use the same integrand.
+
+Use `quadLik::integrands::likelihood_product` to multiply positive likelihood
+factors. In each factor's `eval()`, return the value first and then its
+parameter derivatives. For two factors $f$ and $g$, the product returns
+$fg$, $g\nabla f$ and $f\nabla g$, in that order. Add the corresponding
+gradient entries for parameters that both factors use.
+
+For a full parameter Hessian, implement a joint `eval()`. The product scales
+each factor's second derivatives, but it does not compute the cross terms
+between factors. For example, if $f$ depends on $a$ and $g$ depends on $b$,
+the mixed derivative of $fg$ is $(\partial f/\partial a)(\partial g/\partial b)$.
+Compute this term at each point before integration.
+
+For adaptation, `log_integrand_grad()` and `log_integrand_hess()` sum the
+derivatives of the log factors with respect to the integration variables.
