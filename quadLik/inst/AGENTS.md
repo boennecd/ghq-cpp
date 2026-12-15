@@ -7,6 +7,11 @@ custom `integrate_rule` interface in `quadLik/quadrature.h`.
 
 ## Turn a mixed model into a likelihood
 
+The exported R models are examples. If their design matrices or parameter
+constraints do not match the user's model, implement the conditional
+likelihood in C++. You can still use quadLik for mode finding, adaptive
+quadrature and covariance derivatives.
+
 When a user describes a model and asks for a likelihood approximation,
 give them a runnable function and an example. For estimation, return the
 marginal log likelihood, analytic gradient and full Hessian for all unknown
