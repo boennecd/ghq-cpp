@@ -21,8 +21,9 @@ protected:
   }
 };
 
-arma::vec integrate_cluster(quadLik::integrand const &term, SEXP order,
+arma::vec integrate_cluster(quadLik::integrand const &term, SEXP r_order,
                             bool use_armadillo, std::string const &method) {
+  int const order = quadLik::example_order_from_r(r_order, method);
   quadLik::simple_mem_stack<double> mem;
   if (use_armadillo)
     return quadLik::integrate_example(arma_weibull(term), order, method, mem);

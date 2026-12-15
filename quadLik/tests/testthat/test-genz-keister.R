@@ -11,10 +11,17 @@ test_that(desc = "level two uses the five-point sparse grid in two dimensions", 
   exact <- exp(x = -1) / 3 + sum(exp(x = -exp(x = offsets))) / 6
   expect_equal(object = survival(order = 2L, method = "genz_keister"),
                expected = exact, tolerance = 1e-14)
-  for (bad in list(0, -1, 1.5, 17, NA_integer_, Inf, TRUE, "2", c(1, 2), factor(x = 1))) {
+  # Validate the R scalar before converting to the C++ integer order.
+  for (bad in list(0, -1, 1.5, 2^31, NA_integer_, Inf, TRUE, "2", c(1, 2),
+                   matrix(data = 2), factor(x = 1))) {
+    expect_error(object = survival(order = bad, method = "hermite"),
+                 regexp = "positive integer")
     expect_error(object = survival(order = bad, method = "genz_keister"),
                  regexp = "level")
   }
+  expect_error(object = survival(order = 17, method = "genz_keister"), regexp = "level")
+  expect_equal(object = survival(order = 17, method = "hermite"),
+               expected = survival(order = 17L, method = "hermite"))
   expect_error(object = survival(order = 2, method = "other"), regexp = "method")
 })
 

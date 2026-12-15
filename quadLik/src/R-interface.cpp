@@ -10,9 +10,10 @@ using namespace quadLik;
 
 static simple_mem_stack<double> R_mem;
 
-static arma::vec integrate_scaled(integrand const &problem, SEXP order,
+static arma::vec integrate_scaled(integrand const &problem, SEXP r_order,
                                   std::string const &method, size_t target_size,
                                   bool use_adaptive) {
+  int const order = example_order_from_r(r_order, method);
   if (use_adaptive) {
     gaussian::adaptive_problem adapted(problem, R_mem);
     return integrate_example(adapted, order, method, R_mem, target_size);
