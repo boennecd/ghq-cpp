@@ -14,9 +14,14 @@ parameters, including covariance entries. Document the input shapes and
 parameter order. Let the caller change the quadrature order for checks.
 Run both derivative checks below. Keep the checks outside the fitting loop.
 
-Keep the data and optimizer in R. Use `Rcpp::sourceCpp()` to compile
-a C++ function that R can call at each trial parameter vector. Inside
-that function, give quadLik a model whose `eval()` returns the conditional
+For model fitting and repeated predictions, use C++ by default. Put the
+model and its Rcpp wrapper in one file, such as `model.cpp`. Compile it
+once with `Rcpp::sourceCpp(file = "model.cpp")` before starting the
+optimizer or prediction loop. Keep the data and optimizer in R. Call the
+compiled function once per trial parameter vector and loop over the
+clusters in C++.
+
+Inside that function, give quadLik a model whose `eval()` returns the conditional
 likelihood of a cluster and its parameter derivatives at each supplied
 random effect vector. quadLik integrates these quantities together.
 Use `quadLik::log_likelihood()` to convert the integrated results to the
@@ -28,7 +33,7 @@ the unique covariance entries, including the mixed second derivatives
 with the coefficients when you request a Hessian. For a known covariance,
 use `rescale_problem<>` instead.
 
-For a simple fixed GHQ calculation in R, `quadLik::hermite_rule()` gives
+For a one-off fixed GHQ calculation in R, `quadLik::hermite_rule()` gives
 you standard normal nodes and weights. You evaluate your function at
 those nodes and take the weighted sum yourself.
 

@@ -33,15 +33,23 @@ average the conditional prediction over the random effects.
 
 quadLik provides fast, fixed and adaptive Gauss–Hermite quadrature (GHQ)
 for both tasks. You supply the conditional likelihood or prediction and
-the distribution of the random effects. For a simple prediction in R,
-you can use the nodes and weights directly.
+the distribution of the random effects.
 
-For repeated integration, write the conditional model in C++ and call it
-from R. quadLik passes a batch of nodes to your model at a time. If you
+For model fitting and repeated predictions, start with C++. Put the model
+and its Rcpp wrapper in one file and compile it once from R with
+`Rcpp::sourceCpp(file = "model.cpp")`. At each step of the optimizer,
+call the compiled function with the current parameters. It can process
+all clusters in one call, so the cost of compilation is spread over
+the entire fit.
+
+quadLik passes a batch of nodes to your model at a time. If you
 supply derivatives, your code can reuse intermediate calculations for the
 likelihood, gradient and Hessian at each node. quadLik integrates all three
 in one pass. You can compare tensor GHQ and Genz–Keister sparse grids with
 the same model code.
+
+For a one-off integral, you can skip compilation and use the nodes and
+weights directly in R, as in the first example below.
 
 ## Install
 
