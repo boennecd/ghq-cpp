@@ -7,14 +7,19 @@
 
 namespace quadLik::gaussian {
 
-inline prepared_hermite hermite_order_from_r(SEXP order) {
+inline int checked_order_from_r(SEXP order, int maximum = std::numeric_limits<int>::max(),
+                                char const *message = "Supply one positive integer order") {
   if ((TYPEOF(order) != INTSXP && TYPEOF(order) != REALSXP) ||
       XLENGTH(order) != 1 || Rf_isObject(order) || Rf_isMatrix(order))
-    throw std::invalid_argument("Supply one positive integer order");
-  double n = Rcpp::as<double>(order);
-  if (!(n >= 1 && n <= std::numeric_limits<int>::max()) || std::floor(n) != n)
-    throw std::invalid_argument("Supply one positive integer order");
-  return hermite_rule(static_cast<int>(n));
+    throw std::invalid_argument(message);
+  double const n = Rcpp::as<double>(order);
+  if (!(n >= 1 && n <= maximum) || std::floor(n) != n)
+    throw std::invalid_argument(message);
+  return static_cast<int>(n);
+}
+
+inline prepared_hermite hermite_order_from_r(SEXP order) {
+  return hermite_rule(checked_order_from_r(order));
 }
 
 /// Accept list(order = n) from an Rcpp wrapper.
