@@ -28,6 +28,8 @@ suggested packages to run the benchmarks. The package includes an HTML
 copy of this guide.
 
 ``` r
+if (!requireNamespace(package = "remotes", quietly = TRUE))
+  install.packages(pkgs = "remotes")
 remotes::install_github(repo = "boennecd/quadLik", subdir = "quadLik",
                         dependencies = TRUE)
 vignette(topic = "quadLik", package = "quadLik")
@@ -134,14 +136,14 @@ system.file("AGENTS.md", package = "quadLik", mustWork = TRUE)
 For the Poisson model below, you could ask the agent to do the
 following.
 
-> Read `system.file("AGENTS.md", package = "quadLik")`. My counts are
-> independent within each cluster given a Gaussian random effect u with
-> mean zero and known covariance Sigma. The log means are X beta + Z u.
-> Write an R function that returns the total log-likelihood, gradient
-> and Hessian for beta. Compare fixed and adaptive GHQ at increasing
-> orders. Check the derivatives against finite differences at several
-> parameter values. Show me the errors before you fit the model with
-> nlminb().
+> Read `system.file("AGENTS.md", package = "quadLik")`. My Poisson
+> counts are independent within each cluster given a Gaussian random
+> effect u with mean zero and known covariance Sigma. The log means are
+> X beta + Z u. Write an R function that returns the total
+> log-likelihood, gradient and Hessian for beta. Compare fixed and
+> adaptive GHQ at increasing orders. Check the derivatives against
+> finite differences at several parameter values. Show me the errors
+> before you fit the model with nlminb().
 
 If you also want to estimate the covariance, ask the agent to include
 the covariance derivatives and the mixed derivatives with the
@@ -438,7 +440,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 1.433
+    ## [1] 1.371
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -680,11 +682,11 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1536.355
-    ## 2 Genz–Keister              7   2033       4.850810e-08   442.338
+    ## 1       Tensor              6   7776       9.992947e-08  1519.078
+    ## 2 Genz–Keister              7   2033       4.850810e-08   426.164
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
-per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.5
+per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.6
 times as fast in this run. The [five-model
 benchmark](https://github.com/boennecd/quadLik/blob/main/quadLik/benchmark/README.md) also compares other orders and
 includes grid construction.

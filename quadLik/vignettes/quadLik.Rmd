@@ -51,6 +51,8 @@ suggested packages to run the benchmarks. The package includes an HTML
 copy of this guide.
 
 ```{r, eval = FALSE, purl = FALSE}
+if (!requireNamespace(package = "remotes", quietly = TRUE))
+  install.packages(pkgs = "remotes")
 remotes::install_github(repo = "boennecd/quadLik", subdir = "quadLik",
                         dependencies = TRUE)
 vignette(topic = "quadLik", package = "quadLik")
@@ -147,7 +149,7 @@ system.file("AGENTS.md", package = "quadLik", mustWork = TRUE)
 
 For the Poisson model below, you could ask the agent to do the following.
 
-> Read `system.file("AGENTS.md", package = "quadLik")`. My counts are
+> Read `system.file("AGENTS.md", package = "quadLik")`. My Poisson counts are
 > independent within each cluster given a Gaussian random effect u with
 > mean zero and known covariance Sigma. The log means are X beta + Z u.
 > Write an R function that returns the total log-likelihood, gradient and
