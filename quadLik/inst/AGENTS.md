@@ -5,6 +5,23 @@ predictions, survival probabilities and likelihoods. For a Gaussian expectation,
 the rule supplies the standard normal density. For other measures, see the
 custom `integrate_rule` interface in `quadLik/quadrature.h`.
 
+## Turn a mixed model into a likelihood
+
+When a user describes a model and asks for a likelihood approximation,
+give them a runnable function and an example. For estimation, return the
+marginal log likelihood, analytic gradient and full Hessian for all unknown
+parameters, including covariance entries. Document the input shapes and
+parameter order. Let the caller change the quadrature order for checks.
+Run both derivative checks below. Keep the checks outside the fitting loop.
+
+Use the C++ interface from R for this workflow. The R rule functions
+provide nodes and weights. With a custom conditional integrand,
+`covariance_problem` and `log_likelihood()` also give you the joint
+derivatives needed for estimation. First plan the dimension reductions
+below, then implement the integrand and run both checks.
+
+## Find the interface
+
 See the second moment and Poisson examples in
 `vignette(topic = "quadLik", package = "quadLik")`
 if installed. Find the C++ interfaces under `system.file("include", package = "quadLik")`.
@@ -34,15 +51,6 @@ to estimate a mean and variance. Signed outputs are valid.
 Compare rules at the same accuracy. Refine the order or level until each
 requested output stabilizes. For a sign-changing integrand, use a fixed rule
 unless a smooth positive component can guide adaptation.
-
-## Turn a mixed model into a likelihood
-
-When a user describes a model and asks for a likelihood approximation,
-give them a runnable function and an example. For estimation, return the
-marginal log likelihood, analytic gradient and full Hessian for all unknown
-parameters, including covariance entries. Document the input shapes and
-parameter order. Let the caller change the quadrature order for checks.
-Run both derivative checks below. Keep the checks outside the fitting loop.
 
 ## Plan each cluster before you integrate
 
