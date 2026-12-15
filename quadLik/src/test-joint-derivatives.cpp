@@ -68,6 +68,21 @@ context("Joint likelihood derivatives") {
     verify(adapted, genz_keister_cached{5});
   }
 
+  test_that("S31 precedes S22 in the joint gradient and mixed Hessian") {
+    simple_mem_stack<double> mem;
+    exponential term({.2, -.3, .4});
+    arma::mat S = arma::eye<arma::mat>(3,3);
+    covariance_problem model(S, term, full);
+    auto result = log_likelihood(hermite{12}, model, mem, 9);
+    // b1*b3 and b2^2/2 have distinct values and derivatives in b.
+    expect_true(std::abs(result[6] - .08) < 1e-11);
+    expect_true(std::abs(result[7] - .045) < 1e-11);
+    arma::mat H(result.data()+10, 9, 9, false);
+    arma::mat expected{{.4, 0.}, {0., -.3}, {.2, 0.}};
+    expect_true(arma::abs(H.submat(0,5,2,6) - expected).max() < 1e-11);
+    expect_true(arma::abs(H.submat(5,0,6,2) - expected.t()).max() < 1e-11);
+  }
+
   test_that("the density ratio checks every parameter at fixed standardized points") {
     simple_mem_stack<double> mem;
     arma::mat const S{{.8, .2}, {.2, .5}};

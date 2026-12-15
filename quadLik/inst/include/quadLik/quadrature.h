@@ -118,8 +118,9 @@ inline size_t parameter_count(size_t outputs, likelihood_outputs layout) {
 namespace integrands {
 
 /**
- * The class takes multiple problems g_1(x), g_2(x), ..., g_l(x) and requires
- * strictly positive factor values when computing product derivatives. It assumes
+ * The full Hessian layout uses the product rule without division and accepts
+ * zero factors. The default gradient layout requires strictly positive
+ * factor values g_1(x), g_2(x), ..., g_l(x). It assumes
  *
  *  1. the first entries, g_(11)(x), g_(21)(x), ..., g_(l1)(x), are for the
  *     integral
