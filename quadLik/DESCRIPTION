@@ -7,8 +7,10 @@ Authors@R: c(
            comment = c(ORCID = "0000-0002-7182-1346")))
 Description: Provides C++ headers for fixed and adaptive quadrature under
     multivariate normal distributions. Supports tensor Gauss-Hermite rules
-    and Genz-Keister sparse grids. Includes integrands for mixed multinomial
-    logit models, conditional Weibull models, and expected survival.
+    and Genz-Keister sparse grids. Integrates a likelihood and its gradient
+    and Hessian in one pass. Includes a guide for coding agents on how to
+    implement custom integrands, reduce the dimension of an integral and
+    check likelihood derivatives.
 License: GPL (>= 3)
 Copyright: See the file COPYRIGHTS for details.
 Encoding: UTF-8

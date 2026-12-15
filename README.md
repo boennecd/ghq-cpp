@@ -427,7 +427,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 3.087
+    ## [1] 2.911
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -492,10 +492,16 @@ scale and adds them to `total`. Calling `log_likelihood()` first would
 transform the same contribution twice.
 
 Initialize `total` once. Use the same parameter order for every cluster.
-For $p$ parameters, set `n_out` to 1 for the likelihood alone, `1 + p`
-to include the gradient, or `1 + p + p * p` to include the full Hessian.
+For $p$ coefficients, the Poisson example returns either the likelihood
+alone or all `1 + p + p * p` entries with the gradient and Hessian. If
+your integrand returns the likelihood and gradient only,
+`add_log_likelihood()` also accepts those `1 + p` entries.
+
+For a nonempty collection of clusters, get the output size from the
+first cluster.
 
 ``` cpp
+const auto n_out = clusters.front().n_out();
 std::vector<double> total(n_out, 0.);
 for (const auto &cluster : clusters) {
   if (cluster.n_out() != n_out)
@@ -663,8 +669,8 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1137.581
-    ## 2 Genz–Keister              7   2033       4.850810e-08   317.922
+    ## 1       Tensor              6   7776       9.992947e-08  1252.582
+    ## 2 Genz–Keister              7   2033       4.850810e-08   349.850
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
 per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.6
