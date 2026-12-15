@@ -5,9 +5,15 @@ predictions, survival probabilities and likelihoods. For a Gaussian expectation,
 the rule supplies the standard normal density. For other measures, see the
 custom `integrate_rule` interface in `quadLik/quadrature.h`.
 
-See the second moment and Poisson examples in
-`vignette(topic = "quadLik", package = "quadLik")`
-if installed. Find the C++ interfaces under `system.file("include", package = "quadLik")`.
+Read the worked examples in the installed Markdown file. It includes
+the R and C++ code and the results for the second moment and Poisson examples.
+
+```r
+system.file("quadLik.md", package = "quadLik", mustWork = TRUE)
+```
+
+For plots, open `vignette(topic = "quadLik", package = "quadLik")`.
+Find the C++ interfaces under `system.file("include", package = "quadLik")`.
 For `Rcpp::sourceCpp()`, use C++17 and these lines.
 
 ```cpp
