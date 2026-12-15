@@ -438,7 +438,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 0.864
+    ## [1] 1.009
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -680,11 +680,11 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1962.308
-    ## 2 Genz–Keister              7   2033       4.850810e-08   538.721
+    ## 1       Tensor              6   7776       9.992947e-08  1253.454
+    ## 2 Genz–Keister              7   2033       4.850810e-08   336.380
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
-per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.6
+per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.7
 times as fast in this run. The [five-model
 benchmark](quadLik/benchmark/README.md) also compares other orders and
 includes grid construction.
@@ -935,12 +935,25 @@ and then its parameter derivatives. For two factors $f$ and $g$, the
 product returns $fg$, $g\nabla f$ and $f\nabla g$, in that order. Add
 the corresponding gradient entries for parameters that both factors use.
 
-For a full parameter Hessian, implement a joint `eval()`. The product
-scales each factor’s second derivatives, but it does not compute the
-cross terms between factors. For example, if $f$ depends on $a$ and $g$
-depends on $b$, the mixed derivative of $fg$ is
-$(\partial f/\partial a)(\partial g/\partial b)$. Compute this term at
-each point before integration.
+For a full parameter Hessian, each factor must return its value,
+gradient and full column-major Hessian from `eval()`. Select the Hessian
+layout explicitly. The product then includes the mixed derivatives
+between factors. To estimate a covariance matrix `S` as well, wrap the
+product once.
+
+``` cpp
+using namespace quadLik::gaussian;
+constexpr auto layout = quadLik::likelihood_outputs::value_gradient_hessian;
+quadLik::integrands::likelihood_product cluster({&first, &second}, layout);
+covariance_problem model(S, cluster, layout);
+auto result = quadLik::log_likelihood(hermite{order}, model, workspace,
+                                      model.n_parameters());
+```
+
+The parameter order is the first factor, the second factor and then the
+lower triangle of `S`, including the diagonal, in column order. For
+shared coefficients, apply the chain rule to the combined gradient and
+Hessian. The installed agent guide shows how to check these derivatives.
 
 For adaptation, `log_integrand_grad()` and `log_integrand_hess()` sum
 the derivatives of the log factors with respect to the integration

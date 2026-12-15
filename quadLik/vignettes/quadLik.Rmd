@@ -913,11 +913,24 @@ parameter derivatives. For two factors $f$ and $g$, the product returns
 $fg$, $g\nabla f$ and $f\nabla g$, in that order. Add the corresponding
 gradient entries for parameters that both factors use.
 
-For a full parameter Hessian, implement a joint `eval()`. The product scales
-each factor's second derivatives, but it does not compute the cross terms
-between factors. For example, if $f$ depends on $a$ and $g$ depends on $b$,
-the mixed derivative of $fg$ is $(\partial f/\partial a)(\partial g/\partial b)$.
-Compute this term at each point before integration.
+For a full parameter Hessian, each factor must return its value, gradient
+and full column-major Hessian from `eval()`. Select the Hessian layout
+explicitly. The product then includes the mixed derivatives between factors.
+To estimate a covariance matrix `S` as well, wrap the product once.
+
+```cpp
+using namespace quadLik::gaussian;
+constexpr auto layout = quadLik::likelihood_outputs::value_gradient_hessian;
+quadLik::integrands::likelihood_product cluster({&first, &second}, layout);
+covariance_problem model(S, cluster, layout);
+auto result = quadLik::log_likelihood(hermite{order}, model, workspace,
+                                      model.n_parameters());
+```
+
+The parameter order is the first factor, the second factor and then
+the lower triangle of `S`, including the diagonal, in column order.
+For shared coefficients, apply the chain rule to the combined gradient
+and Hessian. The installed agent guide shows how to check these derivatives.
 
 For adaptation, `log_integrand_grad()` and `log_integrand_hess()` sum the
 derivatives of the log factors with respect to the integration variables.
