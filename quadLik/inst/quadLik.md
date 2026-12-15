@@ -106,11 +106,24 @@ Both rules agree to six decimal places at 16 and 32 nodes. Check the
 accuracy again when you change the model or the parameter values. For a
 fitted model, also check the gradient and any Hessian you use.
 
-For several random effects, you can also try a sparse grid. In the R
-integration functions, set `method = "genz_keister"` and supply a level
-from 1 to 16 as `order`. With the default `method = "hermite"`, `order`
-counts nodes per dimension. Use `use_adaptive` to control adaptation
-separately where the function supports it.
+If four or more integration dimensions remain after you simplify the
+model, try an adaptive Genz–Keister sparse grid early. A tensor rule
+with 10 nodes per dimension needs 10,000 points in four dimensions and
+100,000 in five. A sparse grid can use far fewer points. Its weights can
+be negative, so errors can increase as you refine the grid.
+
+For repeated calls, benchmark both rules on representative clusters and
+parameter values. Reuse the sparse grid and include the time to find the
+mode. Compare the fastest settings that meet your accuracy target for
+the likelihood and each derivative you need. The five-dimensional mixed
+logit example below shows the potential speedup. In the five-dimensional
+expected survival benchmark, only the tensor rule met the gradient
+target among the settings tested.
+
+In the R integration functions, set `method = "genz_keister"` and supply
+a level from 1 to 16 as `order`. With the default `method = "hermite"`,
+`order` counts nodes per dimension. Use `use_adaptive` to control
+adaptation separately where the function supports it.
 
 ## Apply quadrature to your model
 
@@ -122,9 +135,8 @@ separately where the function supports it.
     covariance matrix if they are correlated.
 3.  For adaptive GHQ, supply the gradient and Hessian of the conditional
     log likelihood with respect to the random effects. These determine
-    where to place the nodes. With 10 nodes per dimension, a tensor rule
-    needs 100 points in two dimensions and 100,000 in five. If this cost
-    is too high, compare a Genz–Keister sparse grid.
+    where to place the nodes. If you have four or more integration
+    dimensions, compare adaptive tensor GHQ with adaptive Genz–Keister.
 4.  Compare the result with a finer rule or an independent calculation.
     For independent clusters, sum the log of each cluster integral.
 
@@ -144,14 +156,15 @@ system.file("AGENTS.md", package = "quadLik", mustWork = TRUE)
 For the Poisson model below, you could ask the agent to do the
 following.
 
-> Read `system.file("AGENTS.md", package = "quadLik")`. My Poisson
-> counts are independent within each cluster given a Gaussian random
-> effect u with mean zero and known covariance Sigma. The log means are
-> X beta + Z u. Write an R function that returns the total
-> log-likelihood, gradient and Hessian for beta. Compare fixed and
-> adaptive GHQ at increasing orders. Check the derivatives against
-> finite differences at several parameter values. Show me the errors
-> before you fit the model with nlminb().
+> Read the installed guide at the path returned by
+> `system.file("AGENTS.md", package = "quadLik")`. My Poisson counts are
+> independent within each cluster given a Gaussian random effect u with
+> mean zero and known covariance Sigma. The log means are X beta + Z u.
+> Write an R function that returns the total log-likelihood, gradient
+> and Hessian for beta. Compare fixed and adaptive GHQ at increasing
+> orders. Check the derivatives against finite differences at several
+> parameter values. Show me the errors before you fit the model with
+> nlminb().
 
 If you also want to estimate the covariance, ask the agent to include
 the covariance derivatives and the mixed derivatives with the
@@ -448,7 +461,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 1.383
+    ## [1] 1.723
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -690,8 +703,8 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1817.803
-    ## 2 Genz–Keister              7   2033       4.850810e-08   519.132
+    ## 1       Tensor              6   7776       9.992947e-08  1645.957
+    ## 2 Genz–Keister              7   2033       4.850810e-08   463.839
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
 per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.5
