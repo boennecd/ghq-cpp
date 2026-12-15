@@ -16,15 +16,23 @@ you need to average the conditional prediction over the random effects.
 
 quadLik provides fast, fixed and adaptive Gauss–Hermite quadrature (GHQ)
 for both tasks. You supply the conditional likelihood or prediction and
-the distribution of the random effects. For a simple prediction in R,
-you can use the nodes and weights directly.
+the distribution of the random effects.
 
-For repeated integration, write the conditional model in C++ and call it
-from R. quadLik passes a batch of nodes to your model at a time. If you
-supply derivatives, your code can reuse intermediate calculations for
-the likelihood, gradient and Hessian at each node. quadLik integrates
-all three in one pass. You can compare tensor GHQ and Genz–Keister
-sparse grids with the same model code.
+For model fitting and repeated predictions, start with C++. Put the
+model and its Rcpp wrapper in one file and compile it once from R with
+`Rcpp::sourceCpp(file = "model.cpp")`. At each step of the optimizer,
+call the compiled function with the current parameters. It can process
+all clusters in one call, so the cost of compilation is spread over the
+entire fit.
+
+quadLik passes a batch of nodes to your model at a time. If you supply
+derivatives, your code can reuse intermediate calculations for the
+likelihood, gradient and Hessian at each node. quadLik integrates all
+three in one pass. You can compare tensor GHQ and Genz–Keister sparse
+grids with the same model code.
+
+For a one-off integral, you can skip compilation and use the nodes and
+weights directly in R, as in the first example below.
 
 ## Install
 
@@ -446,7 +454,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 1.371
+    ## [1] 1.351
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -688,8 +696,8 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1519.078
-    ## 2 Genz–Keister              7   2033       4.850810e-08   426.164
+    ## 1       Tensor              6   7776       9.992947e-08  1694.579
+    ## 2 Genz–Keister              7   2033       4.850810e-08   465.812
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
 per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.6
