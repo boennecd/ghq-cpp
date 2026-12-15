@@ -25,3 +25,18 @@ for (output in c("README.md", "quadLik/inst/doc/quadLik.html")) {
   writeLines(text = sub(pattern = "[[:blank:]]+$", replacement = "", x = lines),
              con = output, useBytes = TRUE)
 }
+
+# Reuse the rendered examples and results. The installed guide has no
+# repository badges or local figure directory.
+guide <- readLines(con = "README.md", encoding = "UTF-8")
+badges <- which(startsWith(x = guide, prefix = "[!["))
+if (length(x = badges)) {
+  end <- min(which(guide == "" & seq_along(along.with = guide) > max(badges)))
+  guide <- guide[-seq.int(from = min(badges), to = end)]
+}
+guide <- sub(pattern = '^<img src="[^"]+" alt="([^"]+)".*>$', replacement = 'Figure — \\1',
+             x = guide)
+guide <- gsub(pattern = "](quadLik/",
+              replacement = "](https://github.com/boennecd/quadLik/blob/main/quadLik/",
+              x = guide, fixed = TRUE)
+writeLines(text = guide, con = "quadLik/inst/quadLik.md", useBytes = TRUE)
