@@ -31,5 +31,6 @@ Suggests:
 VignetteBuilder: knitr
 URL: https://github.com/boennecd/quadLik
 BugReports: https://github.com/boennecd/quadLik/issues
+Config/build/clean-inst-doc: FALSE
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.0
