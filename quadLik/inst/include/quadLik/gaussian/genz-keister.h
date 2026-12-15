@@ -96,7 +96,7 @@ inline genz_keister_grid make_genz_keister_grid(size_t dim, size_t level, size_t
   // signs have the same weight. Each distinct point is written once.
   using polynomial = std::array<long double, 16>;
   // These one-dimensional constants are shared by all dimensions and levels.
-  static const auto differences = [] {
+  static const auto weight_differences = [] {
     std::array<polynomial, 16> result{};
     for(size_t t = 0; t < 16; ++t) {
       long double previous = 0;
@@ -135,7 +135,9 @@ inline genz_keister_grid make_genz_keister_grid(size_t dim, size_t level, size_t
       row += n;
     }
   };
-  auto visit = [&](auto &self, size_t axis, size_t remaining, polynomial const &prefix) -> void {
+  // GCC 14 misses uses of a local static inside a generic lambda.
+  auto visit = [&, &differences = weight_differences](
+      auto &self, size_t axis, size_t remaining, polynomial const &prefix) -> void {
     if(remaining == 0) {
       // Only the origin is admissible on the remaining axes.
       long double weight = prefix[0];
