@@ -5,6 +5,21 @@ predictions, survival probabilities and likelihoods. For a Gaussian expectation,
 the rule supplies the standard normal density. For other measures, see the
 custom `integrate_rule` interface in `quadLik/quadrature.h`.
 
+## Turn a mixed model into a likelihood
+
+When a user describes a model and asks for a likelihood approximation,
+give them a runnable function and an example. For estimation, return the
+marginal log likelihood, analytic gradient and full Hessian for all unknown
+parameters, including covariance entries. Document the input shapes and
+parameter order. Let the caller change the quadrature order for checks.
+Run both derivative checks below. Keep the checks outside the fitting loop.
+
+Use the C++ interface from R for this workflow. The R rule functions
+provide nodes and weights. For joint derivatives, implement the conditional
+integrand and follow the covariance and derivative checks below.
+
+## Find the interface
+
 Read the worked examples in the installed Markdown file. It includes
 the R and C++ code and the results for the second moment and Poisson examples.
 
@@ -40,15 +55,6 @@ to estimate a mean and variance. Signed outputs are valid.
 Compare rules at the same accuracy. Refine the order or level until each
 requested output stabilizes. For a sign-changing integrand, use a fixed rule
 unless a smooth positive component can guide adaptation.
-
-## Turn a mixed model into a likelihood
-
-When a user describes a model and asks for a likelihood approximation,
-give them a runnable function and an example. For estimation, return the
-marginal log likelihood, analytic gradient and full Hessian for all unknown
-parameters, including covariance entries. Document the input shapes and
-parameter order. Let the caller change the quadrature order for checks.
-Run both derivative checks below. Keep the checks outside the fitting loop.
 
 ## Plan each cluster before you integrate
 

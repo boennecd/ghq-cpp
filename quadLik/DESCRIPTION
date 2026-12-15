@@ -8,9 +8,9 @@ Authors@R: c(
 Description: Provides C++ headers for fixed and adaptive quadrature under
     multivariate normal distributions. Supports tensor Gauss-Hermite rules
     and Genz-Keister sparse grids. Integrates a likelihood and its gradient
-    and Hessian in one pass. Includes a guide for coding agents on how to
-    implement custom integrands, reduce the dimension of an integral and
-    check likelihood derivatives.
+    and Hessian in one pass. The installed 'AGENTS.md' guide shows
+    coding agents how to implement custom likelihoods with analytic
+    derivatives, reduce the integration dimension and check the results.
 License: GPL (>= 3)
 Copyright: See the file COPYRIGHTS for details.
 Encoding: UTF-8
