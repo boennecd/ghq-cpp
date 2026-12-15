@@ -63,12 +63,15 @@ to estimate a mean and variance. Signed outputs are valid.
 
 - In low dimensions, try tensor Gauss-Hermite quadrature (GHQ) with
   `quadLik::gaussian::hermite{order}`. It uses `order^dimension` nodes.
-- For a concentrated positive integrand, try **adaptive GHQ** early.
+- For likelihoods, start with **adaptive GHQ**.
   Centering and scaling the nodes around the mode often reduces the order
   needed for a given accuracy. Include the cost of adaptation in timings.
-- When the tensor rule is expensive, try a Genz-Keister sparse grid.
+- If four or more dimensions remain after reduction, benchmark adaptive
+  Genz-Keister against adaptive tensor GHQ early. Compare representative
+  clusters and parameter values at the same accuracy for each output.
   Use `genz_keister{level}` for a single call or `genz_keister_cached{level}`
-  for repeated calls in `quadLik::gaussian`. Levels range from 1 to 16.
+  for repeated calls in `quadLik::gaussian`. Warm the cache before timing
+  repeated calls. Levels range from 1 to 16.
   You can adapt either grid. Signed weights can give nonpositive likelihoods.
 
 Compare rules at the same accuracy. Refine the order or level until each
