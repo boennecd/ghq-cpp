@@ -10,7 +10,7 @@ namespace quadLik::gaussian {
 inline int checked_order_from_r(SEXP order, int maximum = std::numeric_limits<int>::max(),
                                 char const *message = "Supply one positive integer order") {
   if ((TYPEOF(order) != INTSXP && TYPEOF(order) != REALSXP) ||
-      XLENGTH(order) != 1 || Rf_isObject(order) || Rf_isMatrix(order))
+      XLENGTH(order) != 1 || Rf_isObject(order) || Rf_isArray(order))
     throw std::invalid_argument(message);
   double const n = Rcpp::as<double>(order);
   if (!(n >= 1 && n <= maximum) || std::floor(n) != n)

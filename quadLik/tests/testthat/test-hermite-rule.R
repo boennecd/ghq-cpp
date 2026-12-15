@@ -6,7 +6,8 @@ test_that(desc = "hermite_rule returns named node and weight vectors", code = {
 })
 
 test_that(desc = "orders are positive integer scalars", code = {
-  for (invalid in list(0, -1, 1.5, NA_integer_, Inf, TRUE, "2", c(1, 2))) {
+  for (invalid in list(0, -1, 1.5, NA_integer_, Inf, TRUE, "2", c(1, 2),
+                       array(data = 2, dim = c(1L, 1L, 1L)))) {
     expect_error(object = hermite_rule(order = invalid), regexp = "positive integer")
   }
 })
