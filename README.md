@@ -9,28 +9,26 @@ version](https://www.r-pkg.org/badges/version/quadLik)](https://CRAN.R-project.o
 [![CRAN
 downloads](https://cranlogs.r-pkg.org/badges/last-month/quadLik)](https://cranlogs.r-pkg.org/)
 
-Compute expectations under multivariate normal distributions using fixed
-or adaptive Gauss–Hermite quadrature. Define your own integrand in C++,
-choose a tensor or Genz–Keister sparse grid, and check the approximation
-against a reference.
+Suppose you know the probability of an event for a given random effect.
+What probability should you predict for a new subject whose random
+effect you do not know? Average the conditional probability over the
+distribution of the random effect.
 
-## License and standalone C++ use
+quadLik approximates this average by Gauss–Hermite quadrature (GHQ) for
+one or more Gaussian random effects. You can also average a conditional
+likelihood to fit a mixed model or a survival curve to predict survival.
+The same calculation applies to any function with a finite Gaussian
+expectation.
 
-The [C++ core](quadLik/inst/include/quadLik/LICENSE) in
-`inst/include/quadLik/` uses Apache License 2.0. The R package,
-including the R API and the adapters in `inst/include/quadLikR/`, uses
-GPL version 3 or later. Each dependency retains its own license.
+With fixed GHQ, you evaluate the function at a set of points and take a
+weighted sum. Adaptive GHQ moves and scales the points to concentrate
+them where a positive integrand contributes most to the integral. This
+can reduce the number of points you need for a given accuracy.
 
-For standalone C++, include `<quadLik/core.h>`. Install Armadillo and
-BLAS. Set `PSQN_INCLUDE` to the `inst/include` directory of the psqn
-0.3.2 source tree. Leave `PSQN_W_LAPACK` undefined. From the `quadLik`
-directory in a repository checkout, compile and run the [standalone
-example](quadLik/tools/standalone.cpp).
-
-``` sh
-g++ -std=c++17 -Iinst/include -I"$PSQN_INCLUDE" tools/standalone.cpp -larmadillo -lblas -o standalone
-./standalone
-```
+Start in R for a one-dimensional integral. For repeated calculations,
+the C++ interface can evaluate many points together and integrate a
+likelihood, its gradient and its Hessian in one pass. You can change the
+quadrature rule without rewriting the model.
 
 ## Install
 
@@ -44,13 +42,108 @@ remotes::install_github(repo = "boennecd/quadLik", subdir = "quadLik",
 vignette(topic = "quadLik", package = "quadLik")
 ```
 
-## Use the Armadillo interface
+## Average a probability in R
 
-Derive from `arma_integrand` to define callbacks with Armadillo vectors
-and matrices. Each row of `points` contains one point. The callbacks
-receive const views of the input buffers. Treat the views and their
-aliases as read-only. Use them only during the call. Return owning
-results by value.
+Let the random intercept $U$ have a standard normal distribution. For a
+subject with $U = u$, the probability of a positive response is
+`plogis(-1 + u)`. At the mean intercept, the probability is about 0.269.
+To predict for a new subject, evaluate the probability at each node and
+multiply by the corresponding weight.
+
+``` r
+rule <- quadLik::hermite_rule(order = 8L)
+probability <- plogis(q = -1 + rule$x)
+sum(rule$w * probability)
+```
+
+    ## [1] 0.3032645
+
+The population average is about 0.303. The weights already include the
+normal distribution. For a random intercept with mean $m$ and standard
+deviation $s$, use `m + s * rule$x` as the nodes.
+
+## Compare fixed and adaptive GHQ
+
+How many nodes do you need? Increase the order and compare the results.
+Here the built-in logit example evaluates the same probability with
+either rule. Category 1 is the positive response. The two one-element
+matrices give the logit offset and the variance of the random intercept.
+
+``` r
+predict_positive <- function(order, adaptive) {
+  quadLik::mixed_mult_logit_term(
+    eta = matrix(data = -1), Sigma = matrix(data = 1),
+    which_category = 1L, order = order, use_adaptive = adaptive
+  )
+}
+orders <- c(4L, 8L, 16L, 32L)
+data.frame(
+  nodes = orders,
+  fixed = vapply(X = orders, FUN = predict_positive, FUN.VALUE = 0., adaptive = FALSE),
+  adaptive = vapply(X = orders, FUN = predict_positive, FUN.VALUE = 0., adaptive = TRUE)
+)
+```
+
+    ##   nodes     fixed  adaptive
+    ## 1     4 0.3035143 0.3032408
+    ## 2     8 0.3032645 0.3032653
+    ## 3    16 0.3032653 0.3032653
+    ## 4    32 0.3032653 0.3032653
+
+Both rules agree to six decimal places at 16 and 32 nodes. Check the
+accuracy again when you change the model or the parameter values. For a
+fitted model, also check the gradient and any Hessian you use.
+
+## Apply quadrature to your model
+
+1.  Write down what to average for a given random effect. For a cluster
+    of conditionally independent observations, multiply their
+    conditional likelihoods **before** you integrate over the shared
+    random effects.
+2.  Specify the distribution of the random effects. Include the
+    covariance matrix if they are correlated.
+3.  Choose a rule. Start with fixed GHQ in a few dimensions. Try
+    adaptive GHQ if the likelihood has a narrow peak. With 10 nodes per
+    dimension, a tensor rule needs 100 points in two dimensions and
+    100,000 in five. If this cost is too high, compare a Genz–Keister
+    sparse grid.
+4.  Compare the result with a finer rule or an independent calculation.
+    For independent clusters, sum the log of each cluster integral.
+
+### Ask a coding agent to implement the model
+
+The package includes a guide for coding agents. Run this command in R to
+find it.
+
+``` r
+system.file("AGENTS.md", package = "quadLik", mustWork = TRUE)
+```
+
+Give the agent the file or its path, a small data example and the model
+equations. Specify which parameters to estimate. For example, you can
+use this request for the Poisson model below.
+
+> Read the installed quadLik guide at the path I supplied. My counts are
+> independent within each cluster given a Gaussian random effect u with
+> mean zero and known covariance Sigma. The log means are X beta + Z u.
+> Write an R function that returns the total log-likelihood, gradient
+> and Hessian for beta. Compare fixed and adaptive GHQ at increasing
+> orders. Check the derivatives against finite differences at several
+> parameter values. Show me the errors before you fit the model with
+> nlminb().
+
+If you also want to estimate the covariance, ask the agent to include
+the covariance derivatives and the mixed derivatives with the
+coefficients.
+
+## Fit a custom Poisson model
+
+The next example shows how to implement the model yourself. First define
+the conditional likelihood. Then use quadLik to average it over the
+random effects. Finally, pass the log-likelihood and its derivatives to
+an R optimizer.
+
+### Use the Armadillo interface
 
 Consider four Poisson counts in one cluster. Given
 $u \sim N(0, \Sigma)$, the counts are independent with means
@@ -58,6 +151,12 @@ $\mu_i = \exp(x_i^\top \beta + z_i^\top u)$. Each row of $X$ and $Z$
 corresponds to one count. The covariance $\Sigma$ is known. We estimate
 the coefficients $\beta$ by integrating the conditional likelihood over
 $u$.
+
+Derive from `arma_integrand` to define callbacks with Armadillo vectors
+and matrices. Each row of `points` contains one point. The callbacks
+receive const views of the input buffers. Treat the views and their
+aliases as read-only. Use them only during the call. Return owning
+results by value.
 
 At each node, let $f$ be the conditional likelihood and
 $s = X^\top(y - \mu)$. The gradient of $f$ is $fs$ and its Hessian is
@@ -328,7 +427,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 1.803
+    ## [1] 3.087
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -385,9 +484,16 @@ coefficients. The adaptive callback `log_integrand()` evaluates the log
 of the integrand at one point. The log-likelihood is the log of the
 integral.
 
-For independent clusters, start with a zeroed buffer and add each
-cluster’s contribution on the log scale. Use the same output layout for
-every cluster. You can omit the Hessian or both derivatives.
+### Sum independent cluster contributions
+
+Call `quadLik::add_log_likelihood()` once per cluster. Pass the **raw**
+integral and its derivatives. The function converts them to the log
+scale and adds them to `total`. Calling `log_likelihood()` first would
+transform the same contribution twice.
+
+Initialize `total` once. Use the same parameter order for every cluster.
+For $p$ parameters, set `n_out` to 1 for the likelihood alone, `1 + p`
+to include the gradient, or `1 + p + p * p` to include the full Hessian.
 
 ``` cpp
 std::vector<double> total(n_out, 0.);
@@ -557,11 +663,11 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1723.653
-    ## 2 Genz–Keister              7   2033       4.850810e-08   446.815
+    ## 1       Tensor              6   7776       9.992947e-08  1137.581
+    ## 2 Genz–Keister              7   2033       4.850810e-08   317.922
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
-per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.9
+per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.6
 times as fast in this run. The [five-model
 benchmark](quadLik/benchmark/README.md) also compares other orders and
 includes grid construction.
@@ -726,72 +832,6 @@ To use `quadLik::gaussian::adaptive_problem`, implement the log
 integrand, its gradient, and its Hessian for the output that determines
 the adaptation.
 
-## Integrate a Weibull cluster likelihood
-
-Three observations share a random intercept and a random slope. Column
-$i$ of `Z` contains their coefficients for observation $i$. Given a
-standard normal vector $U$, the times are independent with a common
-Weibull shape and scales $\exp(\eta_i + Z_i^T U)$.
-
-The first and third observations are events. The second is right
-censored. At each quadrature point, multiply the two densities by the
-survival probability of the second observation. Integrate this product
-once over the shared random effects.
-
-``` r
-Z_weibull <- rbind(c(0.3, 0.3, 0.3), c(-0.2, 0, 0.2))
-fit_weibull <- quadLik::mixed_weibull_example_grad(
-  time = c(0.7, 1.1, 0.9), event = c(1, 0, 1), shape = 1.3,
-  eta = c(-0.2, 0.1, 0.3), Z = Z_weibull, order = 16L, use_armadillo = TRUE
-)
-fit_weibull
-```
-
-    ## $value
-    ## [1] 0.09724727
-    ##
-    ## $eta
-    ## [1] -0.02262058  0.12458899 -0.04892689
-    ##
-    ## $shape
-    ## [1] 0.1079013
-    ##
-    ## $Z
-    ##             [,1]         [,2]        [,3]
-    ## [1,] -0.03252246 -0.014779310 -0.03011197
-    ## [2,]  0.02503397 -0.007431396 -0.01599558
-
-The `value` component is the cluster likelihood. The derivatives in
-`eta`, `shape` and `Z` have the same dimensions as their inputs. For the
-likelihood alone, call `mixed_weibull_example()` with the same
-arguments. Use a one-column matrix for `Z` when the cluster has one
-observation.
-
-Set `use_armadillo = FALSE` to use the pointer interface with the [same
-kernel](quadLik/src/weibull-example.cpp). In C++, use
-`mixed_weibull_term<true>` to compute the likelihood and its derivatives
-with respect to the offsets, the common shape and the entries of `Z` in
-column order.
-
-## Try a built-in integrand from R
-
-Reuse the eight-node rule and the three-dimensional covariance to
-integrate a survival term with zero random-effect coefficients. The
-result is $\exp(-1)$.
-
-``` r
-quadLik::expected_survival_term(
-  eta = 0,
-  ws = 1,
-  M = matrix(data = 0, nrow = 1L, ncol = 3L),
-  Sigma = Sigma,
-  order = 8L,
-  use_adaptive = FALSE
-)
-```
-
-    ## [1] 0.3678794
-
 ## Use the C++ headers in an R package
 
 With `<quadLik.h>`, you can pass an R list to
@@ -838,6 +878,24 @@ export(second_moment)
 If you use roxygen2, add the namespace directives and exports in roxygen
 comments and regenerate `NAMESPACE`. Install the package to call the
 exported functions from R.
+
+## License and standalone C++ use
+
+The [C++ core](quadLik/inst/include/quadLik/LICENSE) in
+`inst/include/quadLik/` uses Apache License 2.0. The R package,
+including the R API and the adapters in `inst/include/quadLikR/`, uses
+GPL version 3 or later. Each dependency retains its own license.
+
+For standalone C++, include `<quadLik/core.h>`. Install Armadillo and
+BLAS. Set `PSQN_INCLUDE` to the `inst/include` directory of the psqn
+0.3.2 source tree. Leave `PSQN_W_LAPACK` undefined. From the `quadLik`
+directory in a repository checkout, compile and run the [standalone
+example](quadLik/tools/standalone.cpp).
+
+``` sh
+g++ -std=c++17 -Iinst/include -I"$PSQN_INCLUDE" tools/standalone.cpp -larmadillo -lblas -o standalone
+./standalone
+```
 
 ## Choose the integration measure
 
