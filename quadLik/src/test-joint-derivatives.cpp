@@ -83,13 +83,21 @@ context("Joint likelihood derivatives") {
     expect_true(arma::abs(H.submat(5,0,6,2) - expected.t()).max() < 1e-11);
   }
 
-  test_that("the density ratio checks every parameter at fixed standardized points") {
+  test_that("the full product and covariance pass the joint derivative checker") {
+    struct pair_model {
+      exponential a, b;
+      integrands::likelihood_product product{{&a, &b}, full};
+      explicit pair_model(std::vector<double> const &x):
+        a({x[0],x[1]}), b({x[2],x[3]}) {}
+    };
     simple_mem_stack<double> mem;
     arma::mat const S{{.8, .2}, {.2, .5}};
-    std::vector<double> theta{.2, -.3, .8, .2, .5};
+    std::vector<double> theta{.2, -.3, -.1, .2, .8, .2, .5};
     auto make = [&](std::vector<double> const &x) {
-      auto inner = std::make_shared<exponential>(arma::vec{x[0],x[1]});
-      arma::mat current{{x[2],x[3]}, {x[3],x[4]}};
+      auto factors = std::make_shared<pair_model>(x);
+      // The product borrows its factors. Keep the whole model alive.
+      std::shared_ptr<integrand const> inner(factors, &factors->product);
+      arma::mat current{{x[4],x[5]}, {x[5],x[6]}};
       return covariance_problem(current, inner, full, S);
     };
     auto integrate_at = [&](integrand const &problem) {
@@ -99,9 +107,40 @@ context("Joint likelihood derivatives") {
     auto result = check_extended_derivatives(make, integrate_at, full, theta,
                                              {{0.,0.}, {.5,-.4}}, mem);
     expect_true(result.passed());
-    theta[3] = -.1;
+    theta[5] = -.1;
     auto changed = make(theta);
     expect_true(check_adaptive_derivatives(changed, {{.1,.2}, {-.4,.2}}, mem).passed());
+  }
+
+  test_that("logit times Weibull supplies the joint gradient including variance") {
+    struct joint_model {
+      arma::mat eta;
+      arma::uvec category{1};
+      mixed_mult_logit_term<true> logit;
+      mixed_weibull_term<true> weibull;
+      integrands::likelihood_product product{{&logit, &weibull}};
+      explicit joint_model(std::vector<double> const &x):
+        eta(1, 1, arma::fill::value(x[0])), logit(eta, category),
+        weibull(.8, true, x[2], x[1], arma::vec{x[3]}) {}
+    };
+    simple_mem_stack<double> mem;
+    constexpr auto layout = likelihood_outputs::value_gradient;
+    arma::mat const S(1, 1, arma::fill::value(.4));
+    // Logit offset, Weibull offset, shape, loading and shared variance.
+    std::vector<double> theta{.3, -.2, 1.2, .25, .4};
+    auto make = [&](std::vector<double> const &x) {
+      auto factors = std::make_shared<joint_model>(x);
+      std::shared_ptr<integrand const> inner(factors, &factors->product);
+      arma::mat T(1, 1, arma::fill::value(x[4]));
+      return covariance_problem(T, inner, layout, S);
+    };
+    auto integrate_at = [&](integrand const &problem) {
+      adaptive_problem adapted(problem, mem);
+      return integrate(hermite{24}, adapted, mem);
+    };
+    auto result = check_extended_derivatives(make, integrate_at, layout, theta,
+                                             {{0.}, {-.4}, {.7}}, mem);
+    expect_true(result.passed());
   }
 
   test_that("three factors include mixed derivatives even at a zero") {

@@ -216,11 +216,21 @@ Check several parameter vectors with correlated positive definite covariances.
 Use zero and nonzero standardized points. Keep perturbations inside the
 positive definite cone. Run these checks outside the fitting loop.
 
-For each check, keep the reference covariance S fixed. Pass the perturbed
-covariance T as the first argument and S as the fourth. The wrapper accounts
-for the change in Gaussian density at fixed nodes. Construct the conditional
-model from the first p entries of `theta`. Use a shared pointer so the returned
-wrapper keeps this model alive. Make sure the model owns any temporary data.
+Use the four-argument constructor for finite differences. Set S to the
+covariance at the parameter vector you want to check. Build T from each
+trial vector the checker supplies. For example, when checking a variance
+of 0.4, S stays at 0.4 while T takes values such as 0.4 + h and 0.4 - h.
+
+In `covariance_problem(T, inner, layout, S)`, S maps a standardized node
+to the same random effect at every trial. The wrapper multiplies the
+conditional likelihood there by the ratio of the Gaussian densities
+under T and S. This checks the covariance derivatives without moving the
+random effect. When T equals S, the ratio is one. For ordinary fitting,
+use the three-argument constructor with the current covariance.
+
+The factory below returns a wrapper that outlives the factory call. The
+shared pointer keeps the conditional model alive. Make sure the model
+owns any temporary data.
 
 ```cpp
 using namespace quadLik::gaussian;
