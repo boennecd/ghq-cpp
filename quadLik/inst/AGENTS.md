@@ -14,11 +14,23 @@ parameters, including covariance entries. Document the input shapes and
 parameter order. Let the caller change the quadrature order for checks.
 Run both derivative checks below. Keep the checks outside the fitting loop.
 
-Use the C++ interface from R for this workflow. The R rule functions
-provide nodes and weights. With a custom conditional integrand,
-`covariance_problem` and `log_likelihood()` also give you the joint
-derivatives needed for estimation. First plan the dimension reductions
-below, then implement the integrand and run both checks.
+Keep the data and optimizer in R. Use `Rcpp::sourceCpp()` to compile
+a C++ function that R can call at each trial parameter vector. Inside
+that function, give quadLik a model whose `eval()` returns the conditional
+likelihood of a cluster and its parameter derivatives at each supplied
+random effect vector. quadLik integrates these quantities together.
+Use `quadLik::log_likelihood()` to convert the integrated results to the
+log scale before summing over independent clusters.
+
+If you estimate both coefficients and a covariance matrix, wrap the
+conditional model in `covariance_problem`. It adds the derivatives for
+the unique covariance entries, including the mixed second derivatives
+with the coefficients when you request a Hessian. For a known covariance,
+use `rescale_problem<>` instead.
+
+For a simple fixed GHQ calculation in R, `quadLik::hermite_rule()` gives
+you standard normal nodes and weights. You evaluate your function at
+those nodes and take the weighted sum yourself.
 
 ## Find the interface
 
