@@ -34,7 +34,6 @@ checks completed with no errors, warnings or notes.
 - Windows Server 2022 on x86_64, R 4.6.2, GCC 14.3.0.
 
 I ran the examples and tests with R-devel on x86_64 under R-hub.
-The later edits affect only documentation and local build settings.
 All 83 tests passed in each sanitizer build. R reported no errors,
 warnings or notes. The sanitizers reported no issues under the runner
 settings below.
@@ -52,4 +51,11 @@ I also ran Valgrind 3.27.1 on Fedora 44, x86_64, R-devel r91090 with
 GCC 16.2.1. I used `--use-valgrind --no-manual --no-stop-on-test-error`
 with `--track-origins=yes --leak-check=full`. The examples and all 83
 tests passed. R reported no errors, warnings or notes. Valgrind reported
-no errors and zero bytes classified as definitely, indirectly or possibly lost.
+no errors and zero bytes classified as definitely, indirectly or
+possibly lost.
+
+The win-builder and R-hub checks preceded a change to the Genz–Keister
+grid code. GCC 14 warned that a weight table used inside a generic lambda
+was unused. I made the reference explicit and verified with GCC 14 that
+the warning was gone. The nodes and weights were byte-for-byte identical
+at levels 1 through 16 in dimensions 1 through 5.
