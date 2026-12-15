@@ -19,8 +19,9 @@ The repository's `AGENTS.md` is a symlink to this file.
   product. Check values and gradients separately, with and without adaptation.
   Use a finer reference and record its discrepancy on refinement.
 - Edit `vignettes/quadLik.Rmd` to change the README. From the repository
-  root, run `Rscript create-vignette.R` to render `quadLik/doc/quadLik.html`
-  and the repository README. R CMD build builds the vignette from the same source.
+  root, run `Rscript create-vignette.R` to render `quadLik/inst/doc/quadLik.html`
+  and the repository README. Commit both outputs so direct installations
+  include the vignette. R CMD build rebuilds it from the same source.
 - In vignette examples, explain a choice of sample values only when it
   helps readers use the interface or interpret the result.
 - List vignette `Rcpp::sourceCpp()` dependencies in `Suggests` if they

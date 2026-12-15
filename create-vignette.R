@@ -4,7 +4,7 @@ RcppArmadillo::armadillo_set_number_of_omp_threads(n = 1L)
 source_file <- normalizePath(path = "quadLik/vignettes/quadLik.Rmd", mustWork = TRUE)
 rmarkdown::render(
   input = source_file,
-  output_dir = "quadLik/doc",
+  output_dir = "quadLik/inst/doc",
   envir = new.env(parent = globalenv())
 )
 
@@ -20,5 +20,8 @@ rmarkdown::render(
 )
 
 # Remove padding from printed R output.
-readme <- readLines(con = "README.md", encoding = "UTF-8")
-writeLines(text = sub(pattern = " +$", replacement = "", x = readme), con = "README.md")
+for (output in c("README.md", "quadLik/inst/doc/quadLik.html")) {
+  lines <- readLines(con = output, encoding = "UTF-8")
+  writeLines(text = sub(pattern = "[[:blank:]]+$", replacement = "", x = lines),
+             con = output, useBytes = TRUE)
+}

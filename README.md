@@ -34,13 +34,18 @@ quadrature rule without rewriting the model.
 
 Use R 4.4.0 or later and the R package build tools for your platform.
 Install the development version from GitHub with `remotes`. Include the
-suggested packages to build the vignette and run the benchmarks.
+suggested packages to run the benchmarks. The package includes an HTML
+copy of this guide.
 
 ``` r
 remotes::install_github(repo = "boennecd/quadLik", subdir = "quadLik",
-                        dependencies = TRUE, build_vignettes = TRUE)
+                        dependencies = TRUE)
 vignette(topic = "quadLik", package = "quadLik")
 ```
+
+If R cannot find the vignette in an older installation, restart R and
+repeat the installation with `force = TRUE`. To rebuild the vignette
+from source, also set `build_vignettes = TRUE`.
 
 ## Average a probability in R
 
@@ -93,6 +98,12 @@ data.frame(
 Both rules agree to six decimal places at 16 and 32 nodes. Check the
 accuracy again when you change the model or the parameter values. For a
 fitted model, also check the gradient and any Hessian you use.
+
+For several random effects, you can also try a sparse grid. In the R
+integration functions, set `method = "genz_keister"` and supply a level
+from 1 to 16 as `order`. With the default `method = "hermite"`, `order`
+counts nodes per dimension. Use `use_adaptive` to control adaptation
+separately where the function supports it.
 
 ## Apply quadrature to your model
 
@@ -427,7 +438,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 2.911
+    ## [1] 0.864
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -669,8 +680,8 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1252.582
-    ## 2 Genz–Keister              7   2033       4.850810e-08   349.850
+    ## 1       Tensor              6   7776       9.992947e-08  1962.308
+    ## 2 Genz–Keister              7   2033       4.850810e-08   538.721
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
 per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.6
