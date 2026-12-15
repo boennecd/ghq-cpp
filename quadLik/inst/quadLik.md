@@ -3,26 +3,22 @@ Integrate out Gaussian random effects with quadLik
 
 <!-- Generated from quadLik/vignettes/quadLik.Rmd. Run Rscript create-vignette.R. -->
 
-Suppose you know the probability of an event for a given random effect.
-What probability should you predict for a new subject whose random
-effect you do not know? Average the conditional probability over the
-distribution of the random effect.
+You have a custom model with Gaussian random effects. To fit it by
+maximum likelihood, you need to integrate out the random effects for
+each cluster at every step of the optimizer. For a marginal prediction,
+you need to average the conditional prediction over the random effects.
 
-quadLik approximates this average by Gauss–Hermite quadrature (GHQ) for
-one or more Gaussian random effects. You can also average a conditional
-likelihood to fit a mixed model or a survival curve to predict survival.
-The same calculation applies to any function with a finite Gaussian
-expectation.
+quadLik provides fast, fixed and adaptive Gauss–Hermite quadrature (GHQ)
+for both tasks. You supply the conditional likelihood or prediction and
+the distribution of the random effects. For a simple prediction in R,
+you can use the nodes and weights directly.
 
-With fixed GHQ, you evaluate the function at a set of points and take a
-weighted sum. Adaptive GHQ moves and scales the points to concentrate
-them where a positive integrand contributes most to the integral. This
-can reduce the number of points you need for a given accuracy.
-
-Start in R for a one-dimensional integral. For repeated calculations,
-the C++ interface can evaluate many points together and integrate a
-likelihood, its gradient and its Hessian in one pass. You can change the
-quadrature rule without rewriting the model.
+For repeated integration, write the conditional model in C++ and call it
+from R. quadLik passes a batch of nodes to your model at a time. If you
+supply derivatives, your code can reuse intermediate calculations for
+the likelihood, gradient and Hessian at each node. quadLik integrates
+all three in one pass. You can compare tensor GHQ and Genz–Keister
+sparse grids with the same model code.
 
 ## Install
 
@@ -36,10 +32,6 @@ remotes::install_github(repo = "boennecd/quadLik", subdir = "quadLik",
                         dependencies = TRUE)
 vignette(topic = "quadLik", package = "quadLik")
 ```
-
-If R cannot find the vignette in an older installation, restart R and
-repeat the installation with `force = TRUE`. To rebuild the vignette
-from source, also set `build_vignettes = TRUE`.
 
 ## Average a probability in R
 
@@ -62,6 +54,17 @@ normal distribution. For a random intercept with mean $m$ and standard
 deviation $s$, use `m + s * rule$x` as the nodes.
 
 ## Compare fixed and adaptive GHQ
+
+For likelihoods, start with adaptive GHQ. It centers the nodes at the
+mode of the conditional likelihood times the Gaussian density and scales
+them using the curvature there. This can save many evaluations when the
+observations tell you a lot about the random effects.
+
+Fixed GHQ uses the same standard normal nodes for every cluster. It can
+be faster for a smooth prediction or a small cluster when a few nodes
+already suffice. It also needs no derivatives with respect to the random
+effects. Compare the total time at the accuracy you need, including the
+time to find the mode.
 
 How many nodes do you need? Increase the order and compare the results.
 Here the built-in logit example evaluates the same probability with
@@ -107,28 +110,31 @@ separately where the function supports it.
     random effects.
 2.  Specify the distribution of the random effects. Include the
     covariance matrix if they are correlated.
-3.  Choose a rule. Start with fixed GHQ in a few dimensions. Try
-    adaptive GHQ if the likelihood has a narrow peak. With 10 nodes per
-    dimension, a tensor rule needs 100 points in two dimensions and
-    100,000 in five. If this cost is too high, compare a Genz–Keister
-    sparse grid.
+3.  For adaptive GHQ, supply the gradient and Hessian of the conditional
+    log likelihood with respect to the random effects. These determine
+    where to place the nodes. With 10 nodes per dimension, a tensor rule
+    needs 100 points in two dimensions and 100,000 in five. If this cost
+    is too high, compare a Genz–Keister sparse grid.
 4.  Compare the result with a finer rule or an independent calculation.
     For independent clusters, sum the log of each cluster integral.
 
 ### Ask a coding agent to implement the model
 
-The package includes a guide for coding agents. Run this command in R to
-find it.
+If your agent can run R, it can find the installed guide itself.
+Describe the model and what you want to estimate. If the equations and
+data are already in your project, point the agent to them. A small
+example helps when the data layout is unclear.
+
+If the agent needs a file path, run this in R.
 
 ``` r
 system.file("AGENTS.md", package = "quadLik", mustWork = TRUE)
 ```
 
-Give the agent the file or its path, a small data example and the model
-equations. Specify which parameters to estimate. For example, you can
-use this request for the Poisson model below.
+For the Poisson model below, you could ask the agent to do the
+following.
 
-> Read the installed quadLik guide at the path I supplied. My counts are
+> Read `system.file("AGENTS.md", package = "quadLik")`. My counts are
 > independent within each cluster given a Gaussian random effect u with
 > mean zero and known covariance Sigma. The log means are X beta + Z u.
 > Write an R function that returns the total log-likelihood, gradient
@@ -432,7 +438,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 1.009
+    ## [1] 1.42
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -674,11 +680,11 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1253.454
-    ## 2 Genz–Keister              7   2033       4.850810e-08   336.380
+    ## 1       Tensor              6   7776       9.992947e-08  1126.345
+    ## 2 Genz–Keister              7   2033       4.850810e-08   318.664
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
-per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.7
+per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.5
 times as fast in this run. The [five-model
 benchmark](https://github.com/boennecd/quadLik/blob/main/quadLik/benchmark/README.md) also compares other orders and
 includes grid construction.
