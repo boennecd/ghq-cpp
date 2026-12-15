@@ -7,8 +7,10 @@ Authors@R: c(
            comment = c(ORCID = "0000-0002-7182-1346")))
 Description: Provides C++ headers for fixed and adaptive quadrature under
     multivariate normal distributions. Supports tensor Gauss-Hermite rules
-    and Genz-Keister sparse grids. Includes integrands for mixed multinomial
-    logit models, conditional Weibull models, and expected survival.
+    and Genz-Keister sparse grids. Integrates a likelihood and its gradient
+    and Hessian in one pass. The installed 'AGENTS.md' guide shows
+    coding agents how to implement custom likelihoods with analytic
+    derivatives, reduce the integration dimension and check the results.
 License: GPL (>= 3)
 Copyright: See the file COPYRIGHTS for details.
 Encoding: UTF-8
@@ -27,7 +29,8 @@ Suggests:
     rmarkdown,
     testthat (>= 3.0.0)
 VignetteBuilder: knitr
-URL: https://github.com/boennecd/ghq-cpp
-BugReports: https://github.com/boennecd/ghq-cpp/issues
+URL: https://github.com/boennecd/quadLik
+BugReports: https://github.com/boennecd/quadLik/issues
+Config/build/clean-inst-doc: FALSE
 Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.0

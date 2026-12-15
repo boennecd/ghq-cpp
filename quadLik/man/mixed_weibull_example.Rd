@@ -5,7 +5,16 @@
 \alias{mixed_weibull_example_grad}
 \title{Integrate a Weibull Cluster Likelihood}
 \usage{
-mixed_weibull_example(time, event, shape, eta, Z, order, use_armadillo = TRUE)
+mixed_weibull_example(
+  time,
+  event,
+  shape,
+  eta,
+  Z,
+  order,
+  use_armadillo = TRUE,
+  method = "hermite"
+)
 
 mixed_weibull_example_grad(
   time,
@@ -14,7 +23,8 @@ mixed_weibull_example_grad(
   eta,
   Z,
   order,
-  use_armadillo = TRUE
+  use_armadillo = TRUE,
+  method = "hermite"
 )
 }
 \arguments{
@@ -30,10 +40,16 @@ mixed_weibull_example_grad(
 \item{Z}{Numeric matrix with one row per random effect and one column
 per observation. Use a one-column matrix for one observation.}
 
-\item{order}{Number of Gauss-Hermite nodes per dimension. Supply a positive integer.}
+\item{order}{For Gauss-Hermite quadrature, supply the number of nodes per
+dimension as a positive integer. For Genz-Keister quadrature, supply an
+integer sparse-grid level from 1 to 16.}
 
-\item{use_armadillo}{Use the checked Armadillo quadrature and callback
-interfaces if TRUE. Use the pointer interfaces if FALSE.}
+\item{use_armadillo}{Use the checked Armadillo callback if TRUE. Use the
+pointer callback if FALSE.}
+
+\item{method}{Use \code{"hermite"} for a tensor Gauss-Hermite rule or
+\code{"genz_keister"} for a cached Genz-Keister sparse grid. Sparse grids
+use signed weights. Check the result at a finer level before taking logs.}
 }
 \value{
 \code{mixed_weibull_example()} returns the marginal cluster likelihood.
@@ -48,4 +64,22 @@ Observation \eqn{i} has scale \eqn{\exp(\eta_i + Z_i^T U)}, where
 \eqn{Z_i} is column \eqn{i} of \code{Z}. Multiply the conditional
 contributions before integrating over the shared standard normal vector
 \eqn{U}.
+}
+\examples{
+# Three observations share one random effect. The second is right censored.
+time <- c(0.7, 1.1, 0.9)
+event <- c(1, 0, 1)
+eta <- c(-0.2, 0.1, 0.3)
+Z <- matrix(data = c(0.35, -0.2, 0.15), nrow = 1L)
+tensor <- mixed_weibull_example(
+  time = time, event = event, shape = 1.3, eta = eta, Z = Z, order = 32L
+)
+sparse <- mixed_weibull_example_grad(
+  time = time, event = event, shape = 1.3, eta = eta, Z = Z,
+  order = 10L, method = "genz_keister"
+)
+# Both rules give a likelihood of about 0.111.
+c(hermite = tensor, genz_keister = sparse$value)
+# Each entry is the likelihood derivative for one log-scale offset.
+sparse$eta
 }

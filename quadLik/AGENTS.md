@@ -18,8 +18,11 @@ The repository's `AGENTS.md` is a symlink to this file.
 - Sweep quadrature levels for every built-in integrand and the logit–Weibull
   product. Check values and gradients separately, with and without adaptation.
   Use a finer reference and record its discrepancy on refinement.
-- Edit `vignettes/quadLik.Rmd` to change the README. From the package root,
-  run `Rscript tools/render-readme.R` to regenerate the README.
+- Edit `vignettes/quadLik.Rmd` to change the README. From the repository
+  root, run `Rscript create-vignette.R` to render `quadLik/inst/doc/quadLik.html`
+  and the repository README. The script also generates `inst/quadLik.md`
+  from the README for coding agents. Commit all three outputs so direct
+  installations include them. R CMD build rebuilds the HTML vignette.
 - In vignette examples, explain a choice of sample values only when it
   helps readers use the interface or interpret the result.
 - List vignette `Rcpp::sourceCpp()` dependencies in `Suggests` if they

@@ -74,3 +74,32 @@ test_that("both Weibull interfaces reject zero shape and fractional order", {
     expect_error(object = likelihood(shape = 1, order = 1.5), regexp = "positive integer")
   }
 })
+
+test_that(desc = "sparse grids preserve Weibull gradients and the joint likelihood", code = {
+  args <- list(time = time, event = event, shape = 1.3, eta = eta, Z = Z)
+  tensor <- do.call(what = mixed_weibull_example_grad,
+                    args = c(args, list(order = 65L, method = "hermite")))
+  # The tensor reference above is checked against independent integrals.
+  # At levels 10 and 16 the largest absolute gradient error is below 2e-10.
+  for (armadillo in c(FALSE, TRUE)) {
+    sparse <- c(args, list(order = 10L, method = "genz_keister",
+                           use_armadillo = armadillo))
+    result <- do.call(what = mixed_weibull_example_grad, args = sparse)
+    expect_identical(object = dim(x = result$Z), expected = dim(x = Z))
+    error <- unlist(x = result) - unlist(x = tensor)
+    expect_lt(object = max(abs(x = error)), expected = 1e-9)
+    expect_equal(object = do.call(what = mixed_weibull_example, args = sparse),
+                 expected = result$value, tolerance = 1e-14)
+  }
+
+  joint <- integrate(f = function(u) reference(u = u) * plogis(q = 0.3 + u),
+                     lower = -10, upper = 10, rel.tol = 1e-12)$value
+  for (adaptive in c(FALSE, TRUE)) {
+    value <- mixed_mult_logit_n_weibull_term(
+      eta = matrix(data = 0.3), which_category = 1L, time = time, event = event,
+      shape = 1.3, eta_weibull = eta, Sigma = matrix(data = 1), Z = Z,
+      order = 10L, use_adaptive = adaptive, method = "genz_keister"
+    )
+    expect_lt(object = abs(x = value - joint), expected = 1e-9)
+  }
+})

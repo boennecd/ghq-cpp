@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <RcppArmadillo.h>
-#include <quadLikR/rcpp-rule.h>
-#include <quadLik/gaussian/hermite.h>
+#include "integration.h"
 #include <quadLik/gaussian/transform.h>
 #include <quadLik/integrand-expected-survival.h>
 #include <quadLik/integrand-mixed-mult-logit-term.h>
@@ -10,6 +9,17 @@
 using namespace quadLik;
 
 static simple_mem_stack<double> R_mem;
+
+static arma::vec integrate_scaled(integrand const &problem, SEXP r_order,
+                                  std::string const &method, size_t target_size,
+                                  bool use_adaptive) {
+  int const order = example_order_from_r(r_order, method);
+  if (use_adaptive) {
+    gaussian::adaptive_problem adapted(problem, R_mem);
+    return integrate_example(adapted, order, method, R_mem, target_size);
+  }
+  return integrate_example(problem, order, method, R_mem, target_size);
+}
 
 //' Get a Standard Normal Gauss-Hermite Rule
 //'
@@ -56,8 +66,13 @@ Rcpp::List hermite_rule_to_R(SEXP order) {
 //' @param M Numeric matrix with one row per offset and one column per
 //'   component of the normal vector.
 //' @param Sigma Positive-definite covariance matrix of the normal vector.
-//' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
-//' @param target_size Target batch size for integrand evaluations. Each
+//' @param order For Gauss-Hermite quadrature, supply the number of nodes per
+//'   dimension as a positive integer. For Genz-Keister quadrature, supply an
+//'   integer sparse-grid level from 1 to 16.
+//' @param method Use \code{"hermite"} for a tensor Gauss-Hermite rule or
+//'   \code{"genz_keister"} for a cached Genz-Keister sparse grid. Sparse grids
+//'   use signed weights. Check the result at a finer level before taking logs.
+//' @param target_size Target batch size for integrand evaluations. A tensor
 //'   batch contains at least one full set of nodes.
 //' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
 //' @return A scalar approximation to the expectation.
@@ -66,25 +81,22 @@ Rcpp::List hermite_rule_to_R(SEXP order) {
 //'   eta = 0, ws = 1, M = matrix(data = 0), Sigma = matrix(data = 1),
 //'   order = 2L
 //' )
+//' expected_survival_term(
+//'   eta = 0, ws = 1, M = matrix(data = c(0.3, 0.2), nrow = 1L),
+//'   Sigma = diag(x = 2L), order = 6L, method = "genz_keister"
+//' )
 //' @export
 // [[Rcpp::export("expected_survival_term", rng = false)]]
 double expected_survival_term_to_R
   (arma::vec const &eta, arma::vec const &ws,
    arma::mat const &M, arma::mat const &Sigma, SEXP order,
-   size_t const target_size = 128, bool const use_adaptive = true){
+   size_t const target_size = 128, bool const use_adaptive = true,
+   std::string method = "hermite"){
   simple_mem_stack<double>::scope scratch(R_mem);
   expected_survival_term<false> surv_term(eta, ws, M);
   gaussian::rescale_problem<false> prob(Sigma, surv_term);
 
-  auto const rule = gaussian::hermite_order_from_r(order);
-
-  std::vector<double> res;
-  if(use_adaptive){
-    gaussian::adaptive_problem prob_adap(prob, R_mem);
-    res = integrate(rule, prob_adap, R_mem, target_size);
-
-  } else
-    res = integrate(rule, prob, R_mem, target_size);
+  auto const res = integrate_scaled(prob, order, method, target_size, use_adaptive);
 
   return res[0];
 }
@@ -104,10 +116,7 @@ double expected_survival_term_to_R
 //'   for the reference category and the row index of \code{eta} for each
 //'   other category.
 //' @param Sigma Positive-definite covariance matrix of the normal vector.
-//' @param order Number of Gauss-Hermite nodes per dimension. Supply a positive integer.
-//' @param target_size Target batch size for integrand evaluations. Each
-//'   batch contains at least one full set of nodes.
-//' @param use_adaptive Use adaptive quadrature if \code{TRUE}.
+//' @inheritParams expected_survival_term
 //' @param time Vector of positive finite observation times.
 //' @param event Numeric vector with one indicator per time. Use 1 for an event and
 //'   0 for right censoring.
@@ -124,21 +133,14 @@ double expected_survival_term_to_R
 double mixed_mult_logit_term_to_R
   (arma::mat const &eta, arma::mat const &Sigma,
    arma::uvec const &which_category, SEXP order,
-   size_t const target_size = 128, bool const use_adaptive = true){
+   size_t const target_size = 128, bool const use_adaptive = true,
+   std::string method = "hermite"){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit_term(eta, which_category);
   gaussian::rescale_problem<false> prob(Sigma, logit_term);
 
-  auto const rule = gaussian::hermite_order_from_r(order);
-
-  std::vector<double> res;
-  if(use_adaptive){
-    gaussian::adaptive_problem prob_adap(prob, R_mem);
-    res = integrate(rule, prob_adap, R_mem, target_size);
-
-  } else
-    res = integrate(rule, prob, R_mem, target_size);
+  auto const res = integrate_scaled(prob, order, method, target_size, use_adaptive);
 
   return res[0];
 }
@@ -150,21 +152,14 @@ double mixed_mult_logit_term_to_R
 Rcpp::NumericVector mixed_mult_logit_term_grad
   (arma::mat const &eta, arma::mat const &Sigma,
    arma::uvec const &which_category, SEXP order,
-   size_t const target_size = 128, bool const use_adaptive = true){
+   size_t const target_size = 128, bool const use_adaptive = true,
+   std::string method = "hermite"){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<true> logit_term(eta, which_category);
   gaussian::rescale_problem<false> prob(Sigma, logit_term);
 
-  auto const rule = gaussian::hermite_order_from_r(order);
-
-  std::vector<double> res;
-  if(use_adaptive){
-    gaussian::adaptive_problem prob_adap(prob, R_mem);
-    res = integrate(rule, prob_adap, R_mem, target_size);
-
-  } else
-    res = integrate(rule, prob, R_mem, target_size);
+  auto const res = integrate_scaled(prob, order, method, target_size, use_adaptive);
 
   Rcpp::NumericVector out(res.size() - 1);
   std::copy(res.begin() + 1, res.end(), &out[0]);
@@ -186,7 +181,8 @@ double mixed_mult_logit_n_weibull_term
    arma::uvec const &which_category, arma::vec const &time, SEXP event,
    double const shape, arma::vec const &eta_weibull,
    arma::mat const &Sigma, arma::mat const &Z, SEXP order,
-   size_t const target_size = 128, bool const use_adaptive = true){
+   size_t const target_size = 128, bool const use_adaptive = true,
+   std::string method = "hermite"){
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit(eta, which_category);
@@ -196,15 +192,7 @@ double mixed_mult_logit_n_weibull_term
   integrands::likelihood_product prob_comb({&logit, &weibull});
   gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
 
-  auto const rule = gaussian::hermite_order_from_r(order);
-
-  std::vector<double> res;
-  if(use_adaptive){
-    gaussian::adaptive_problem prob_adap(prob_scaled, R_mem);
-    res = integrate(rule, prob_adap, R_mem, target_size);
-
-  } else
-    res = integrate(rule, prob_scaled, R_mem, target_size);
+  auto const res = integrate_scaled(prob_scaled, order, method, target_size, use_adaptive);
 
   return res[0];
 }

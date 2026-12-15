@@ -5,9 +5,52 @@ predictions, survival probabilities and likelihoods. For a Gaussian expectation,
 the rule supplies the standard normal density. For other measures, see the
 custom `integrate_rule` interface in `quadLik/quadrature.h`.
 
-See the second moment and Poisson examples in
-`vignette(topic = "quadLik", package = "quadLik")`
-if installed. Find the C++ interfaces under `system.file("include", package = "quadLik")`.
+## Turn a mixed model into a likelihood
+
+When a user describes a model and asks for a likelihood approximation,
+give them a runnable function and an example. For estimation, return the
+marginal log likelihood, analytic gradient and full Hessian for all unknown
+parameters, including covariance entries. Document the input shapes and
+parameter order. Let the caller change the quadrature order for checks.
+Run both derivative checks below. Keep the checks outside the fitting loop.
+
+For model fitting and repeated predictions, use C++ by default. Put the
+model and its Rcpp wrapper in one file, such as `model.cpp`. Compile it
+once with `Rcpp::sourceCpp(file = "model.cpp")` before starting the
+optimizer or prediction loop. Keep the data and optimizer in R.
+
+For marginal predictions, have `eval()` return the conditional prediction
+at each supplied random effect vector. Integrate over the random effects
+and return one expectation per requested prediction on its original scale.
+
+For maximum likelihood, call the compiled function once per trial parameter
+vector and loop over the clusters in C++. Have `eval()` return the conditional
+likelihood of a cluster and its parameter derivatives at each supplied
+random effect vector. quadLik integrates these quantities together.
+Use `quadLik::log_likelihood()` to convert the integrated results to the
+log scale before summing over independent clusters.
+
+If you estimate both coefficients and a covariance matrix, the Hessian
+also needs the mixed derivatives between them. For a full Hessian, include
+the Gaussian density derivatives in your integrand as described under
+“Differentiate a full covariance”. For a known covariance, use
+`rescale_problem<>` and supply only the conditional model derivatives.
+
+For a one-off fixed GHQ calculation in R, `quadLik::hermite_rule()` gives
+you standard normal nodes and weights. You evaluate your function at
+those nodes and take the weighted sum yourself.
+
+## Find the interface
+
+Read the worked examples in the installed Markdown file. It includes
+the R and C++ code and the results for the second moment and Poisson examples.
+
+```r
+system.file("quadLik.md", package = "quadLik", mustWork = TRUE)
+```
+
+For plots, open `vignette(topic = "quadLik", package = "quadLik")`.
+Find the C++ interfaces under `system.file("include", package = "quadLik")`.
 For `Rcpp::sourceCpp()`, use C++17 and these lines.
 
 ```cpp
@@ -23,26 +66,20 @@ to estimate a mean and variance. Signed outputs are valid.
 
 - In low dimensions, try tensor Gauss-Hermite quadrature (GHQ) with
   `quadLik::gaussian::hermite{order}`. It uses `order^dimension` nodes.
-- For a concentrated positive integrand, try **adaptive GHQ** early.
+- For likelihoods, start with **adaptive GHQ**.
   Centering and scaling the nodes around the mode often reduces the order
   needed for a given accuracy. Include the cost of adaptation in timings.
-- When the tensor rule is expensive, try a Genz-Keister sparse grid.
+- If four or more dimensions remain after reduction, benchmark adaptive
+  Genz-Keister against adaptive tensor GHQ early. Compare representative
+  clusters and parameter values at the same accuracy for each output.
   Use `genz_keister{level}` for a single call or `genz_keister_cached{level}`
-  for repeated calls in `quadLik::gaussian`. Levels range from 1 to 16.
+  for repeated calls in `quadLik::gaussian`. Warm the cache before timing
+  repeated calls. Levels range from 1 to 16.
   You can adapt either grid. Signed weights can give nonpositive likelihoods.
 
 Compare rules at the same accuracy. Refine the order or level until each
 requested output stabilizes. For a sign-changing integrand, use a fixed rule
 unless a smooth positive component can guide adaptation.
-
-## Turn a mixed model into a likelihood
-
-When a user describes a model and asks for a likelihood approximation,
-give them a runnable function and an example. For estimation, return the
-marginal log likelihood, analytic gradient and full Hessian for all unknown
-parameters, including covariance entries. Document the input shapes and
-parameter order. Let the caller change the quadrature order for checks.
-Run both derivative checks below. Keep the checks outside the fitting loop.
 
 ## Plan each cluster before you integrate
 

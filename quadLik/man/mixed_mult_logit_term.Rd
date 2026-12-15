@@ -12,7 +12,8 @@ mixed_mult_logit_term(
   which_category,
   order,
   target_size = 128L,
-  use_adaptive = TRUE
+  use_adaptive = TRUE,
+  method = "hermite"
 )
 
 mixed_mult_logit_term_grad(
@@ -21,7 +22,8 @@ mixed_mult_logit_term_grad(
   which_category,
   order,
   target_size = 128L,
-  use_adaptive = TRUE
+  use_adaptive = TRUE,
+  method = "hermite"
 )
 
 mixed_mult_logit_n_weibull_term(
@@ -35,7 +37,8 @@ mixed_mult_logit_n_weibull_term(
   Z,
   order,
   target_size = 128L,
-  use_adaptive = TRUE
+  use_adaptive = TRUE,
+  method = "hermite"
 )
 }
 \arguments{
@@ -48,12 +51,18 @@ nonreference category and one column per observation.}
 for the reference category and the row index of \code{eta} for each
 other category.}
 
-\item{order}{Number of Gauss-Hermite nodes per dimension. Supply a positive integer.}
+\item{order}{For Gauss-Hermite quadrature, supply the number of nodes per
+dimension as a positive integer. For Genz-Keister quadrature, supply an
+integer sparse-grid level from 1 to 16.}
 
-\item{target_size}{Target batch size for integrand evaluations. Each
+\item{target_size}{Target batch size for integrand evaluations. A tensor
 batch contains at least one full set of nodes.}
 
 \item{use_adaptive}{Use adaptive quadrature if \code{TRUE}.}
+
+\item{method}{Use \code{"hermite"} for a tensor Gauss-Hermite rule or
+\code{"genz_keister"} for a cached Genz-Keister sparse grid. Sparse grids
+use signed weights. Check the result at a finer level before taking logs.}
 
 \item{time}{Vector of positive finite observation times.}
 
