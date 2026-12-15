@@ -1,0 +1,130 @@
+#include <quadLik.h>
+#include <testthat.h>
+
+namespace {
+using namespace quadLik;
+using namespace quadLik::gaussian;
+constexpr auto full = likelihood_outputs::value_gradient_hessian;
+
+// f(u; b) = exp(b' u). Its marginal log likelihood is b' Sigma b / 2.
+struct exponential final : arma_integrand {
+  arma::vec b;
+  bool second;
+  explicit exponential(arma::vec b, bool second = true) : b(b), second(second) {}
+  size_t n_vars() const override { return b.n_elem; }
+  size_t n_out() const override { return 1 + b.n_elem + (second ? b.n_elem*b.n_elem : 0); }
+  arma::mat eval(arma::mat const &x, simple_mem_stack<double> &) const override {
+    arma::mat y(x.n_rows, n_out());
+    y.col(0) = arma::exp(x*b);
+    for(size_t j=0; j<n_vars(); ++j) {
+      y.col(1+j) = y.col(0) % x.col(j);
+      if(second)
+        for(size_t i=0; i<n_vars(); ++i)
+          y.col(1+n_vars()+i+j*n_vars()) = y.col(1+j) % x.col(i);
+    }
+    return y;
+  }
+  double log_integrand(arma::vec const &u, simple_mem_stack<double> &) const override {
+    return arma::dot(b, u);
+  }
+  log_integrand_gradient log_integrand_grad(
+      arma::vec const &u, simple_mem_stack<double> &) const override {
+    return {arma::dot(b, u), b};
+  }
+  arma::mat log_integrand_hess(arma::vec const &, simple_mem_stack<double> &) const override {
+    return arma::zeros<arma::mat>(n_vars(), n_vars());
+  }
+};
+}
+
+context("Joint likelihood derivatives") {
+  test_that("products and covariance give every block in parameter order") {
+    simple_mem_stack<double> mem;
+    arma::mat S{{.8, .2}, {.2, .5}};
+    exponential a({.1, -.2}), b({.2, .1});
+    integrands::likelihood_product product({&a, &b}, full);
+    covariance_problem model(S, product, full);
+    adaptive_problem adapted(model, mem);
+    arma::vec t = a.b + b.b;
+    arma::vec expected(57, arma::fill::zeros);
+    expected[0] = arma::dot(t, S*t)/2;
+    expected.subvec(1,2) = S*t;
+    expected.subvec(3,4) = S*t;
+    expected.subvec(5,7) = arma::vec{t[0]*t[0]/2, t[0]*t[1], t[1]*t[1]/2};
+    arma::mat H(expected.memptr()+8, 7, 7, false);
+    arma::mat cross{{t[0], t[1], 0.}, {0., t[0], t[1]}};
+    for(size_t i : {0, 2}) {
+      for(size_t j : {0, 2}) H.submat(i,j,i+1,j+1) = S;
+      H.submat(i,4,i+1,6) = cross;
+      H.submat(4,i,6,i+1) = cross.t();
+    }
+    auto verify = [&](integrand const &problem, auto rule) {
+      auto actual = log_likelihood(rule, problem, mem, 7, 5);
+      expect_true(arma::abs(arma::vec(actual) - expected).max() < 1e-10);
+    };
+    verify(model, hermite{12});
+    verify(adapted, hermite{8});
+    verify(model, genz_keister_cached{12});
+    verify(adapted, genz_keister_cached{5});
+  }
+
+  test_that("the density ratio checks every parameter at fixed standardized points") {
+    simple_mem_stack<double> mem;
+    arma::mat const S{{.8, .2}, {.2, .5}};
+    std::vector<double> theta{.2, -.3, .8, .2, .5};
+    auto make = [&](std::vector<double> const &x) {
+      auto inner = std::make_shared<exponential>(arma::vec{x[0],x[1]});
+      arma::mat current{{x[2],x[3]}, {x[3],x[4]}};
+      return covariance_problem(current, inner, full, S);
+    };
+    auto integrate_at = [&](integrand const &problem) {
+      adaptive_problem adapted(problem, mem);
+      return integrate(hermite{8}, adapted, mem);
+    };
+    auto result = check_extended_derivatives(make, integrate_at, full, theta,
+                                             {{0.,0.}, {.5,-.4}}, mem);
+    expect_true(result.passed());
+    theta[3] = -.1;
+    auto changed = make(theta);
+    expect_true(check_adaptive_derivatives(changed, {{.1,.2}, {-.4,.2}}, mem).passed());
+  }
+
+  test_that("three factors include mixed derivatives even at a zero") {
+    struct linear final : integrand {
+      double value;
+      explicit linear(double x): value(x) {}
+      size_t n_vars() const override { return 1; }
+      size_t n_out() const override { return 3; }
+      void eval(double const *, size_t n, double *out, simple_mem_stack<double> &) const override {
+        std::fill_n(out, n, value);
+        std::fill_n(out+n, n, 1.);
+        std::fill_n(out+2*n, n, 0.);
+      }
+    };
+    linear f(2.), g(0.), h(3.);
+    integrands::likelihood_product product({&f,&g,&h}, full);
+    simple_mem_stack<double> mem;
+    double point = 0., raw[13];
+    product.eval(&point, 1, raw, mem);
+    std::vector<double> const expected{0., 0.,6.,0., 0.,3.,0., 3.,0.,2., 0.,2.,0.};
+    expect_true(std::equal(expected.begin(), expected.end(), raw));
+  }
+
+  test_that("gradient layout packs the unique entries and preserves legacy results") {
+    exponential term({.2, -.15}, false);
+    arma::mat const S{{.7, -.1}, {-.1, .6}};
+    covariance_problem model(S, term, likelihood_outputs::value_gradient);
+    simple_mem_stack<double> mem;
+    auto grad = integrate(hermite{12}, model, mem);
+    auto old = integrate(hermite{12}, rescale_problem<true>(S, term), mem);
+    expect_true(grad.size() == 6);
+    for(size_t i=0; i<4; ++i) expect_true(std::abs(grad[i]-old[i]) < 1e-13);
+    expect_true(std::abs(grad[4]-old[4]-old[5]) < 1e-13);
+    expect_true(std::abs(grad[5]-old[6]) < 1e-13);
+    exponential invalid({.1}, false);
+    CATCH_REQUIRE_THROWS_AS(integrands::likelihood_product({&invalid}, full), std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(covariance_problem(S, invalid, full), std::invalid_argument);
+    arma::mat bad = S; bad(0,1) = .2;
+    CATCH_REQUIRE_THROWS_AS(covariance_problem(bad, term, full), std::invalid_argument);
+  }
+}

@@ -7,6 +7,7 @@
 #include <quadLik/likelihood.h>
 
 #include <quadLik/gaussian/transform.h>
+#include <quadLik/gaussian/covariance.h>
 #include <quadLik/gaussian/hermite.h>
 #include <quadLik/gaussian/hermite-armadillo.h>
 #include <quadLik/gaussian/genz-keister.h>

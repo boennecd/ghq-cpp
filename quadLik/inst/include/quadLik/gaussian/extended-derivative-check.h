@@ -6,7 +6,7 @@
 
 namespace quadLik::gaussian {
 
-enum class likelihood_outputs { value_gradient, value_gradient_hessian };
+using quadLik::likelihood_outputs;
 
 /**
  * Run check_adaptive_derivatives on output zero at the random-effect points.

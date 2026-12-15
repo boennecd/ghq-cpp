@@ -101,6 +101,7 @@ public:
  */
 template<bool comp_grad = false>
 class rescale_problem final : public integrand  {
+  friend class covariance_problem;
   arma::mat const Sigma_chol;
   integrand const &inner_problem;
 

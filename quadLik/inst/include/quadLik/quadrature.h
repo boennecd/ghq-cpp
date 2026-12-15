@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <limits>
 #include <stdexcept>
 
 namespace quadLik {
@@ -86,6 +87,34 @@ inline std::vector<double> integrate(Rule const &rule, integrand const &problem,
   return result;
 }
 
+/// Raw conditional likelihood, gradient and optional full column-major Hessian.
+enum class likelihood_outputs { value_gradient, value_gradient_hessian };
+
+namespace likelihood_detail {
+inline size_t output_count(size_t p, likelihood_outputs layout) {
+  constexpr size_t limit = std::numeric_limits<int>::max();
+  if(p >= limit)
+    throw std::length_error("Too many likelihood parameters");
+  if(layout == likelihood_outputs::value_gradient)
+    return 1 + p;
+  if(layout != likelihood_outputs::value_gradient_hessian)
+    throw std::invalid_argument("Unknown likelihood output layout");
+  if(p && p > (limit - 1 - p) / p)
+    throw std::length_error("Too many likelihood Hessian entries");
+  return 1 + p + p*p;
+}
+
+inline size_t parameter_count(size_t outputs, likelihood_outputs layout) {
+  if(!outputs || outputs > std::numeric_limits<int>::max())
+    throw std::invalid_argument("Invalid likelihood output size");
+  size_t const p = layout == likelihood_outputs::value_gradient ?
+    outputs - 1 : static_cast<size_t>(std::sqrt(static_cast<double>(outputs - 1)));
+  if(output_count(p, layout) != outputs)
+    throw std::invalid_argument("Expected a value, gradient and full Hessian");
+  return p;
+}
+} // namespace likelihood_detail
+
 namespace integrands {
 
 /**
@@ -111,26 +140,21 @@ namespace integrands {
 class likelihood_product final : public integrand  {
   std::vector<integrand const *> problems;
 
-  // to avoid the virtual dispatch
-  std::vector<size_t> const n_outs
-  {
-    ([&]{
-      std::vector<size_t> out;
-      out.reserve(problems.size());
-      for(auto p : problems)
-        out.emplace_back(p->n_out());
-      return out;
-    })()
-  };
+  std::vector<size_t> n_outs;
+  size_t v_n_vars = 0, v_n_out = 1, n_out_inner = 0;
+  bool hessian;
 
-  size_t const v_n_vars{ problems.size() == 0 ? 0 : problems[0]->n_vars() };
-  size_t const n_out_inner
-    {std::accumulate(
-        n_outs.begin(), n_outs.end(), static_cast<size_t>(0))};
-  size_t const v_n_out{n_out_inner - problems.size() + 1};
+  void eval_hessian(double const *points, size_t n, double *out,
+                    simple_mem_stack<double> &mem) const;
 
 public:
-  likelihood_product(std::vector<integrand const *> const &problems);
+  /// The default preserves the original concatenated gradient layout.
+  /// For value_gradient_hessian, each factor must supply raw derivatives
+  /// directly in eval(), without post-processing. The result uses one
+  /// parameter block per factor in input order, including all mixed blocks.
+  /// The caller owns the factors and maps shared parameters after integration.
+  likelihood_product(std::vector<integrand const *> const &problems,
+                     likelihood_outputs layout = likelihood_outputs::value_gradient);
 
   size_t n_vars() const { return v_n_vars; }
   size_t n_out() const { return v_n_out; }
