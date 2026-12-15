@@ -17,11 +17,14 @@ Run both derivative checks below. Keep the checks outside the fitting loop.
 For model fitting and repeated predictions, use C++ by default. Put the
 model and its Rcpp wrapper in one file, such as `model.cpp`. Compile it
 once with `Rcpp::sourceCpp(file = "model.cpp")` before starting the
-optimizer or prediction loop. Keep the data and optimizer in R. Call the
-compiled function once per trial parameter vector and loop over the
-clusters in C++.
+optimizer or prediction loop. Keep the data and optimizer in R.
 
-Inside that function, give quadLik a model whose `eval()` returns the conditional
+For marginal predictions, have `eval()` return the conditional prediction
+at each supplied random effect vector. Integrate over the random effects
+and return one expectation per requested prediction on its original scale.
+
+For maximum likelihood, call the compiled function once per trial parameter
+vector and loop over the clusters in C++. Have `eval()` return the conditional
 likelihood of a cluster and its parameter derivatives at each supplied
 random effect vector. quadLik integrates these quantities together.
 Use `quadLik::log_likelihood()` to convert the integrated results to the
