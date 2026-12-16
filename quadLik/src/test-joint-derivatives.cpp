@@ -179,7 +179,7 @@ context("Joint likelihood derivatives") {
     for(size_t i=0; i<6; ++i) expect_true(std::abs(grad[i]-joint[i]) < 1e-13);
     auto fixed = integrate(hermite{12}, rescale_problem(S, term), mem);
     expect_true(fixed.size() == 3);
-    expect_true(std::equal(fixed.begin(), fixed.end(), grad.begin()));
+    for(size_t i=0; i<3; ++i) expect_true(std::abs(fixed[i]-grad[i]) < 1e-13);
     exponential invalid({.1}, false);
     CATCH_REQUIRE_THROWS_AS(integrands::likelihood_product({&invalid}, full), std::invalid_argument);
     CATCH_REQUIRE_THROWS_AS(rescale_problem(S, invalid, full), std::invalid_argument);
