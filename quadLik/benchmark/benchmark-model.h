@@ -22,6 +22,6 @@ auto with_model(std::string const &name, arma::mat const &eta, arma::mat const &
   else if(name == "logit") term = &logit;
   else if(name == "survival") term = &survival;
   else if(name != "logit_weibull") Rcpp::stop("Unknown integrand");
-  quadLik::gaussian::rescale_problem<false> model(Sigma, *term);
+  quadLik::gaussian::rescale_problem model(Sigma, *term);
   return run(model);
 }

@@ -39,7 +39,7 @@ context("mixed_mult_logit_term works as expected") {
   test_that("the mixed logit log integrand and its derivatives agree") {
     simple_mem_stack<double> mem;
     mixed_mult_logit_term<false> logit_term(eta, which_cat);
-    gaussian::rescale_problem<false> prob(Sigma, logit_term);
+    gaussian::rescale_problem prob(Sigma, logit_term);
     std::vector<double> const point{0.185962568968534, 0.452962242998183, -0.259155992884189};
     // Independent R reference for the log integrand.
     expect_true(std::abs(prob.log_integrand(point.data(), mem) - (-6.60961883573595)) < 1e-8);
@@ -65,33 +65,28 @@ context("mixed_mult_logit_term works as expected") {
      e <- x[seq_along(eta)] |> matrix(nrow = NROW(eta))
 
      S <- matrix(0, NROW(Sigma), NROW(Sigma))
-     S[upper.tri(S, TRUE)] <- tail(x, -length(e))
-     S[lower.tri(S)] <- t(S)[lower.tri(S)]
+     S[lower.tri(S, TRUE)] <- tail(x, 6L)
+     S[upper.tri(S)] <- t(S)[upper.tri(S)]
 
      quadLik::mixed_mult_logit_term(
      eta = e, Sigma = S, which_category = which_cat - 1L,
      order = 15L)
      }
-     num_grad <- numDeriv::grad(fn, c(eta, Sigma[upper.tri(Sigma, TRUE)]),
+     num_grad <- numDeriv::grad(fn, c(eta, Sigma[lower.tri(Sigma, TRUE)]),
      method.args = list(r = 6, eps = 1e-1))
 
-     d_V <- matrix(0, NROW(Sigma), NCOL(Sigma))
-     d_V[upper.tri(Sigma, TRUE)] <- tail(num_grad, 2 * 3)
-     d_V[upper.tri(Sigma)] <- d_V[upper.tri(Sigma)] / 2
-     d_V[lower.tri(Sigma)] <- t(d_V)[lower.tri(Sigma)]
-
-     c(head(num_grad, -2 * 3), d_V) |> dput()
+     num_grad |> dput()
      */
     constexpr double true_fn{0.0014209655948192},
                       eps_fn{4.24977676906005e-06},
-                   true_gr[]{-0.00024007729819535, -0.000416804855159174, -0.000455000708495158, 0.00106286963865587, -0.000496899238879953, -0.000313932907303394, -0.000424382636099625, 0.000944229451364074, -0.000249489926266853, -0.000486418895999847, -0.000166064107058078, 0.00104306315468486, -0.000262350232894601, 9.46575402741063e-05, 1.90396810673787e-05, 9.46575402741063e-05, -0.000145419375861095, -1.65276520883059e-05, 1.90396810673787e-05, -1.65276520883059e-05, -0.000145290030872598};
+                   true_gr[]{-0.00024007729819535, -0.000416804855159174, -0.000455000708495158, 0.00106286963865587, -0.000496899238879953, -0.000313932907303394, -0.000424382636099625, 0.000944229451364074, -0.000249489926266853, -0.000486418895999847, -0.000166064107058078, 0.00104306315468486, -0.000262350232894601, 0.0001893150805482126, 3.80793621347574e-05, -0.000145419375861095, -3.30553041766118e-05, -0.000145290030872598};
 
     simple_mem_stack<double> mem;
     auto const dat = gaussian::hermite_rule(15);
 
     {
       mixed_mult_logit_term<false> mult_term(eta, which_cat);
-      gaussian::rescale_problem<false> prob_resclaed(Sigma, mult_term);
+      gaussian::rescale_problem prob_resclaed(Sigma, mult_term);
       gaussian::adaptive_problem prob(prob_resclaed, mem);
 
       auto res = integrate(dat, prob, mem);
@@ -100,7 +95,7 @@ context("mixed_mult_logit_term works as expected") {
     }
 
     mixed_mult_logit_term<true> mult_term(eta, which_cat);
-    gaussian::rescale_problem<true> prob(Sigma, mult_term);
+    gaussian::rescale_problem prob(Sigma, mult_term, quadLik::likelihood_outputs::value_gradient);
     gaussian::adaptive_problem prob_adap(prob, mem);
 
     auto res = integrate(dat, prob_adap, mem);

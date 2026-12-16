@@ -36,10 +36,10 @@ Use `quadLik::log_likelihood()` to convert the integrated results to the
 log scale before summing over independent clusters.
 
 If you estimate both coefficients and a covariance matrix, wrap the
-conditional model in `covariance_problem`. It adds the derivatives for
+conditional model in `rescale_problem(S, cluster, layout)`. It adds derivatives for
 the unique covariance entries, including the mixed second derivatives
 with the coefficients when you request a Hessian. For a known covariance,
-use `rescale_problem<>` instead.
+omit the layout and use `rescale_problem(S, cluster)`.
 
 For a one-off fixed GHQ calculation in R, `quadLik::hermite_rule()` gives
 you standard normal nodes and weights. You evaluate your function at
@@ -148,7 +148,7 @@ Omitting the layout selects the original gradient-only product.
 
 ## Differentiate a full covariance
 
-Supply only the conditional model derivatives. Use `covariance_problem`
+Supply only the conditional model derivatives. Use `rescale_problem`
 once per cluster to apply the covariance S and add its derivatives.
 This wrapper already takes standard normal nodes. Do not add a Gaussian
 density, a density ratio or a second covariance transformation.
@@ -156,7 +156,7 @@ density, a density ratio or a second covariance transformation.
 ```cpp
 using namespace quadLik::gaussian;
 quadLik::simple_mem_stack<double> workspace;
-covariance_problem model(S, cluster,
+rescale_problem model(S, cluster,
   quadLik::likelihood_outputs::value_gradient_hessian);
 adaptive_problem adapted(model, workspace);
 auto result = quadLik::integrate(hermite{order}, adapted, workspace);
@@ -165,7 +165,7 @@ quadLik::log_likelihood(result.data(), result.size(), model.n_parameters());
 
 For fixed GHQ, pass `model` directly. For a sparse grid, substitute
 `genz_keister_cached{level}` for `hermite{order}`. If S is known and you
-only need the conditional parameters, use `rescale_problem<> model(S, cluster)`
+only need the conditional parameters, use `rescale_problem model(S, cluster)`
 and pass the conditional parameter count to `log_likelihood()`.
 
 For K random effects, `model.n_parameters()` returns d = p + K(K+1)/2.
@@ -221,29 +221,39 @@ covariance at the parameter vector you want to check. Build T from each
 trial vector the checker supplies. For example, when checking a variance
 of 0.4, S stays at 0.4 while T takes values such as 0.4 + h and 0.4 - h.
 
-In `covariance_problem(T, inner, layout, S)`, S maps a standardized node
+In `rescale_problem(T, inner, layout, S)`, S maps a standardized node
 to the same random effect at every trial. The wrapper multiplies the
 conditional likelihood there by the ratio of the Gaussian densities
 under T and S. This checks the covariance derivatives without moving the
 random effect. When T equals S, the ratio is one. For ordinary fitting,
 use the three-argument constructor with the current covariance.
 
-The factory below returns a wrapper that outlives the factory call. The
-shared pointer keeps the conditional model alive. Make sure the model
-owns any temporary data.
+`rescale_problem` borrows the conditional model. Keep both in the same
+object during a check. Return that object directly from the factory.
+C++17 constructs it in place. Disable copying so the reference stays
+valid. The conversion operator gives the checker access to the model.
 
 ```cpp
 using namespace quadLik::gaussian;
 constexpr auto layout = quadLik::likelihood_outputs::value_gradient_hessian;
+struct Trial {
+  Cluster inner;
+  rescale_problem model;
+
+  // Adapt the Cluster constructor to your data and copy the coefficients.
+  Trial(const arma::vec& beta, const decltype(data)& input,
+        const arma::mat& T, const arma::mat& S)
+    : inner(beta, input), model(T, inner, layout, S) {}
+  Trial(const Trial&) = delete;
+  operator const quadLik::integrand&() const { return model; }
+};
 auto make_problem = [&](const std::vector<double>& x) {
   arma::mat T = S;
   std::size_t k = p;
   for (std::size_t j = 0; j < T.n_cols; ++j)
     for (std::size_t i = j; i < T.n_rows; ++i)
       T(i,j) = T(j,i) = x.at(k++);
-  // Supply your constructor and data. Copy the first p coefficients.
-  auto inner = std::make_shared<Cluster>(arma::vec(x.data(), p), data);
-  return covariance_problem(T, inner, layout, S);
+  return Trial(arma::vec(x.data(), p), data, T, S);
 };
 auto integrate_at = [&](const quadLik::integrand& problem) {
   adaptive_problem adapted(problem, workspace);

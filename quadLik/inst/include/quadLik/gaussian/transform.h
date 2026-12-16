@@ -76,72 +76,53 @@ public:
 };
 
 /**
- * Rescales a problem from and to
+ * Evaluate a conditional model under N(0, Sigma). The two-argument
+ * constructor forwards all outputs and post-processing of the inner model.
+ * Supply a likelihood layout to append the unique covariance parameters
+ * in lower-triangle column order. The inner eval() must return raw values,
+ * gradients and (for the Hessian layout) full column-major Hessians.
  *
- *   A = int phi(x; 0, Sigma)g(x) dx = int phi(x)g(C.x) dx
- *
- * where C.C^T = Sigma is the Cholesky decomposition. If the passed problem
- * is multivariate, then it is assumed that the first element of the output
- * is the integrand of A of interest.
- *
- * The derivatives w.r.t. Sigma can be computed and are appended after those of
- * g. These are given by
- *
- *   1/2 Sigma^(-1)
- *     [int (x.x^T - Sigma) phi(x; 0, Sigma)g(x)dx]Sigma^(-1)
- *    = 1/2 C^(-T)[int (x.x^T - I) phi(x)g(C.x)dx]C^(-1)
- *
- * so we need to compute
- *
- *   int x.x^T phi(x)g(C.x)dx
- *
- * Thus, this is stored as the last elements and the final derivatives can be
- * computed with the post_process member function. Only the upper triangle is
- * stored during the quadrature.
+ * The inner model is borrowed. For derivative checks only, keep reference
+ * fixed while varying Sigma so that the random effects at each node stay
+ * fixed. The Gaussian density ratio corrects for the change in covariance.
  */
-template<bool comp_grad = false>
-class rescale_problem final : public integrand  {
-  friend class covariance_problem;
+class rescale_problem final : public integrand {
   arma::mat const Sigma_chol;
   integrand const &inner_problem;
+  size_t width, p = 0, d = 0;
+  bool second = false;
+  arma::mat precision, score_map, correction;
+  double offset = 0;
 
-  size_t const v_n_vars = Sigma_chol.n_cols,
-            n_out_inner{inner_problem.n_out()},
-                v_n_out{comp_grad ? n_out_inner + v_n_vars * v_n_vars
-                                  : n_out_inner};
-
-  double * rescale(double const *point, simple_mem_stack<double> &mem) const;
+  double *rescale(double const *, simple_mem_stack<double> &) const;
+  double log_ratio(double const *, size_t, double *gradient = nullptr) const;
+  template<bool Hessian>
+  void eval_derivatives(double const *, size_t, double *, simple_mem_stack<double> &) const;
 
 public:
-  rescale_problem(arma::mat const &Sigma, integrand const &inner_problem);
+  rescale_problem(arma::mat const &Sigma, integrand const &inner);
+  rescale_problem(arma::mat const &Sigma, integrand const &inner, likelihood_outputs layout);
+  rescale_problem(arma::mat const &Sigma, integrand const &inner, likelihood_outputs layout,
+                  arma::mat const &reference);
+  template<class... Args>
+  rescale_problem(arma::mat const &, integrand const &&, Args&&...) = delete;
 
-  size_t n_vars() const { return v_n_vars; }
-  size_t n_out() const { return v_n_out; }
-
-  void eval
-    (double const *points, size_t const n_points, double * __restrict__ outs,
-     simple_mem_stack<double> &mem) const;
-
-  double log_integrand
-    (double const *point, simple_mem_stack<double> &mem) const;
-
-  double log_integrand_grad
-    (double const *point, double * __restrict__ grad,
-     simple_mem_stack<double> &mem) const;
-
-  void log_integrand_hess
-    (double const *point, double *hess,
-     simple_mem_stack<double> &mem) const;
-
-  /**
-   * computes the derivatives w.r.t. Sigma given the final output and assuming
-   * that the first element is the integral value.
-   */
-  void post_process(double *res, simple_mem_stack<double> &mem) const;
+  size_t n_vars() const override { return Sigma_chol.n_cols; }
+  size_t n_out() const override { return width; }
+  size_t n_parameters() const {
+    if(!d) throw std::logic_error("Specify a likelihood layout to count parameters");
+    return d;
+  }
+  void eval(double const *, size_t, double *, simple_mem_stack<double> &) const override;
+  double log_integrand(double const *, simple_mem_stack<double> &) const override;
+  double log_integrand_grad(double const *, double *, simple_mem_stack<double> &) const override;
+  void log_integrand_hess(double const *, double *, simple_mem_stack<double> &) const override;
+  void post_process(double *, simple_mem_stack<double> &) const override;
 };
 
 /**
- * Like rescale_problem but for
+ * With comp_grad, append the mean gradient, then unique covariance
+ * derivatives in lower-triangle column order. The integral is
  *
  *   A = int phi(x; m, Sigma)g(x) dx = int phi(x)g(C.x + m) dx
  *
@@ -158,7 +139,7 @@ class rescale_shift_problem final : public integrand  {
 
   size_t const v_n_vars = Sigma_chol.n_cols,
     n_out_inner{inner_problem.n_out()},
-    v_n_out{comp_grad ? n_out_inner + v_n_vars * (v_n_vars + 1)
+    v_n_out{comp_grad ? n_out_inner + v_n_vars + v_n_vars * (v_n_vars + 1) / 2
                       : n_out_inner};
 
   double * rescale_center

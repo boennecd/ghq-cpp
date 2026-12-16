@@ -43,7 +43,7 @@ context("Joint likelihood derivatives") {
     arma::mat S{{.8, .2}, {.2, .5}};
     exponential a({.1, -.2}), b({.2, .1});
     integrands::likelihood_product product({&a, &b}, full);
-    covariance_problem model(S, product, full);
+    rescale_problem model(S, product, full);
     adaptive_problem adapted(model, mem);
     arma::vec t = a.b + b.b;
     arma::vec expected(57, arma::fill::zeros);
@@ -72,7 +72,7 @@ context("Joint likelihood derivatives") {
     simple_mem_stack<double> mem;
     exponential term({.2, -.3, .4});
     arma::mat S = arma::eye<arma::mat>(3,3);
-    covariance_problem model(S, term, full);
+    rescale_problem model(S, term, full);
     auto result = log_likelihood(hermite{12}, model, mem, 9);
     // b1*b3 and b2^2/2 have distinct values and derivatives in b.
     expect_true(std::abs(result[6] - .08) < 1e-11);
@@ -87,18 +87,18 @@ context("Joint likelihood derivatives") {
     struct pair_model {
       exponential a, b;
       integrands::likelihood_product product{{&a, &b}, full};
-      explicit pair_model(std::vector<double> const &x):
-        a({x[0],x[1]}), b({x[2],x[3]}) {}
+      rescale_problem model;
+      pair_model(std::vector<double> const &x, arma::mat const &S):
+        a({x[0],x[1]}), b({x[2],x[3]}),
+        model(arma::mat{{x[4],x[5]}, {x[5],x[6]}}, product, full, S) {}
+      pair_model(pair_model const &) = delete;
+      operator integrand const &() const { return model; }
     };
     simple_mem_stack<double> mem;
     arma::mat const S{{.8, .2}, {.2, .5}};
     std::vector<double> theta{.2, -.3, -.1, .2, .8, .2, .5};
     auto make = [&](std::vector<double> const &x) {
-      auto factors = std::make_shared<pair_model>(x);
-      // The product borrows its factors. Keep the whole model alive.
-      std::shared_ptr<integrand const> inner(factors, &factors->product);
-      arma::mat current{{x[4],x[5]}, {x[5],x[6]}};
-      return covariance_problem(current, inner, full, S);
+      return pair_model(x, S);
     };
     auto integrate_at = [&](integrand const &problem) {
       adaptive_problem adapted(problem, mem);
@@ -119,9 +119,14 @@ context("Joint likelihood derivatives") {
       mixed_mult_logit_term<true> logit;
       mixed_weibull_term<true> weibull;
       integrands::likelihood_product product{{&logit, &weibull}};
-      explicit joint_model(std::vector<double> const &x):
+      rescale_problem model;
+      joint_model(std::vector<double> const &x, arma::mat const &S):
         eta(1, 1, arma::fill::value(x[0])), logit(eta, category),
-        weibull(.8, true, x[2], x[1], arma::vec{x[3]}) {}
+        weibull(.8, true, x[2], x[1], arma::vec{x[3]}),
+        model(arma::mat(1, 1, arma::fill::value(x[4])), product,
+              likelihood_outputs::value_gradient, S) {}
+      joint_model(joint_model const &) = delete;
+      operator integrand const &() const { return model; }
     };
     simple_mem_stack<double> mem;
     constexpr auto layout = likelihood_outputs::value_gradient;
@@ -129,10 +134,7 @@ context("Joint likelihood derivatives") {
     // Logit offset, Weibull offset, shape, loading and shared variance.
     std::vector<double> theta{.3, -.2, 1.2, .25, .4};
     auto make = [&](std::vector<double> const &x) {
-      auto factors = std::make_shared<joint_model>(x);
-      std::shared_ptr<integrand const> inner(factors, &factors->product);
-      arma::mat T(1, 1, arma::fill::value(x[4]));
-      return covariance_problem(T, inner, layout, S);
+      return joint_model(x, S);
     };
     auto integrate_at = [&](integrand const &problem) {
       adaptive_problem adapted(problem, mem);
@@ -164,21 +166,24 @@ context("Joint likelihood derivatives") {
     expect_true(std::equal(expected.begin(), expected.end(), raw));
   }
 
-  test_that("gradient layout packs the unique entries and preserves legacy results") {
+  test_that("gradient and Hessian layouts use the same unique covariance entries") {
     exponential term({.2, -.15}, false);
     arma::mat const S{{.7, -.1}, {-.1, .6}};
-    covariance_problem model(S, term, likelihood_outputs::value_gradient);
+    rescale_problem model(S, term, likelihood_outputs::value_gradient);
     simple_mem_stack<double> mem;
     auto grad = integrate(hermite{12}, model, mem);
-    auto old = integrate(hermite{12}, rescale_problem<true>(S, term), mem);
+    exponential with_hessian({.2, -.15});
+    auto joint = integrate(hermite{12}, rescale_problem(S, with_hessian, full), mem);
+    expect_true(model.n_parameters() == 5);
     expect_true(grad.size() == 6);
-    for(size_t i=0; i<4; ++i) expect_true(std::abs(grad[i]-old[i]) < 1e-13);
-    expect_true(std::abs(grad[4]-old[4]-old[5]) < 1e-13);
-    expect_true(std::abs(grad[5]-old[6]) < 1e-13);
+    for(size_t i=0; i<6; ++i) expect_true(std::abs(grad[i]-joint[i]) < 1e-13);
+    auto fixed = integrate(hermite{12}, rescale_problem(S, term), mem);
+    expect_true(fixed.size() == 3);
+    expect_true(std::equal(fixed.begin(), fixed.end(), grad.begin()));
     exponential invalid({.1}, false);
     CATCH_REQUIRE_THROWS_AS(integrands::likelihood_product({&invalid}, full), std::invalid_argument);
-    CATCH_REQUIRE_THROWS_AS(covariance_problem(S, invalid, full), std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(rescale_problem(S, invalid, full), std::invalid_argument);
     arma::mat bad = S; bad(0,1) = .2;
-    CATCH_REQUIRE_THROWS_AS(covariance_problem(bad, term, full), std::invalid_argument);
+    CATCH_REQUIRE_THROWS_AS(rescale_problem(bad, term, full), std::invalid_argument);
   }
 }

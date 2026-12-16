@@ -289,7 +289,7 @@ protected:
 std::vector<double> integrate_cluster(const quadLik::integrand &cluster,
                                       const arma::mat &Sigma, int k, bool nested,
                                       bool adaptive, quadLik::simple_mem_stack<double> &workspace) {
-  const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
+  const quadLik::gaussian::rescale_problem problem(Sigma, cluster);
   auto integrate = [&](const quadLik::integrand &model) {
     using namespace quadLik::gaussian;
     if (nested)
@@ -322,7 +322,7 @@ bool check_poisson_derivatives(
     const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma) {
   quadLik::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(beta, y, X, Z, false);
-  const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
+  const quadLik::gaussian::rescale_problem problem(Sigma, cluster);
   const auto result = quadLik::gaussian::check_adaptive_derivatives(
     problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
   return result.passed();
@@ -639,7 +639,7 @@ std::vector<double> logit_example(const arma::mat &eta, const arma::mat &Sigma,
                                   const arma::uvec &category, int k, bool nested) {
   quadLik::simple_mem_stack<double> mem;
   quadLik::mixed_mult_logit_term<true> term(eta, category);
-  quadLik::gaussian::rescale_problem<> model(Sigma, term);
+  quadLik::gaussian::rescale_problem model(Sigma, term);
   quadLik::gaussian::adaptive_problem adapted(model, mem);
   using namespace quadLik::gaussian;
   if (nested)
@@ -946,19 +946,26 @@ gradient entries for parameters that both factors use.
 For a full parameter Hessian, each factor must return its value, gradient
 and full column-major Hessian from `eval()`. Select the Hessian layout
 explicitly. The product then includes the mixed derivatives between factors.
-To estimate a covariance matrix `S` as well, wrap the product once.
+To estimate the covariance matrix `S`, pass the same layout to
+`rescale_problem` and the product.
 
 ```cpp
 using namespace quadLik::gaussian;
 constexpr auto layout = quadLik::likelihood_outputs::value_gradient_hessian;
 quadLik::integrands::likelihood_product cluster({&first, &second}, layout);
-covariance_problem model(S, cluster, layout);
+rescale_problem model(S, cluster, layout);
 auto result = quadLik::log_likelihood(hermite{order}, model, workspace,
                                       model.n_parameters());
 ```
 
 The parameter order is the first factor, the second factor and then
 the lower triangle of `S`, including the diagonal, in column order.
+Each off-diagonal derivative accounts for both symmetric entries.
+For gradients alone, use `quadLik::likelihood_outputs::value_gradient`
+in both constructors and supply the value and gradient for each factor.
+For known `S`, use `rescale_problem model(S, cluster)` and pass the number
+of conditional parameters to `log_likelihood()`.
+
 For shared coefficients, apply the chain rule to the combined gradient
 and Hessian. The installed agent guide shows how to check these derivatives.
 

@@ -278,7 +278,7 @@ protected:
 std::vector<double> integrate_cluster(const quadLik::integrand &cluster,
                                       const arma::mat &Sigma, int k, bool nested,
                                       bool adaptive, quadLik::simple_mem_stack<double> &workspace) {
-  const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
+  const quadLik::gaussian::rescale_problem problem(Sigma, cluster);
   auto integrate = [&](const quadLik::integrand &model) {
     using namespace quadLik::gaussian;
     if (nested)
@@ -311,7 +311,7 @@ bool check_poisson_derivatives(
     const arma::mat &X, const arma::mat &Z, const arma::mat &Sigma) {
   quadLik::simple_mem_stack<double> workspace;
   const poisson_cluster cluster(beta, y, X, Z, false);
-  const quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
+  const quadLik::gaussian::rescale_problem problem(Sigma, cluster);
   const auto result = quadLik::gaussian::check_adaptive_derivatives(
     problem, {{0., 0., 0.}, {0.5, -0.4, 0.2}}, workspace);
   return result.passed();
@@ -461,7 +461,7 @@ checks
 timing[["elapsed"]]
 ```
 
-    ## [1] 1.723
+    ## [1] 1.011
 
 Each row shows the results for one coefficient vector. The last number
 gives the elapsed time in seconds for all six checks. If a check fails,
@@ -651,7 +651,7 @@ std::vector<double> logit_example(const arma::mat &eta, const arma::mat &Sigma,
                                   const arma::uvec &category, int k, bool nested) {
   quadLik::simple_mem_stack<double> mem;
   quadLik::mixed_mult_logit_term<true> term(eta, category);
-  quadLik::gaussian::rescale_problem<> model(Sigma, term);
+  quadLik::gaussian::rescale_problem model(Sigma, term);
   quadLik::gaussian::adaptive_problem adapted(model, mem);
   using namespace quadLik::gaussian;
   if (nested)
@@ -703,11 +703,11 @@ data.frame(rule = c("Tensor", "Genz–Keister"), order_or_level = c(order, level
 ```
 
     ##           rule order_or_level points max_gradient_error median_us
-    ## 1       Tensor              6   7776       9.992947e-08  1645.957
-    ## 2 Genz–Keister              7   2033       4.850810e-08   463.839
+    ## 1       Tensor              6   7776       9.992947e-08  1901.401
+    ## 2 Genz–Keister              7   2033       4.850810e-08   516.747
 
 Both rules meet the gradient target. Genz–Keister visits 2,033 points
-per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.5
+per call and tensor visits 7,776. At this accuracy, Genz–Keister was 3.7
 times as fast in this run. The [five-model
 benchmark](https://github.com/boennecd/quadLik/blob/main/quadLik/benchmark/README.md) also compares other orders and
 includes grid construction.
@@ -961,22 +961,29 @@ the corresponding gradient entries for parameters that both factors use.
 For a full parameter Hessian, each factor must return its value,
 gradient and full column-major Hessian from `eval()`. Select the Hessian
 layout explicitly. The product then includes the mixed derivatives
-between factors. To estimate a covariance matrix `S` as well, wrap the
-product once.
+between factors. To estimate the covariance matrix `S`, pass the same
+layout to `rescale_problem` and the product.
 
 ``` cpp
 using namespace quadLik::gaussian;
 constexpr auto layout = quadLik::likelihood_outputs::value_gradient_hessian;
 quadLik::integrands::likelihood_product cluster({&first, &second}, layout);
-covariance_problem model(S, cluster, layout);
+rescale_problem model(S, cluster, layout);
 auto result = quadLik::log_likelihood(hermite{order}, model, workspace,
                                       model.n_parameters());
 ```
 
 The parameter order is the first factor, the second factor and then the
-lower triangle of `S`, including the diagonal, in column order. For
-shared coefficients, apply the chain rule to the combined gradient and
-Hessian. The installed agent guide shows how to check these derivatives.
+lower triangle of `S`, including the diagonal, in column order. Each
+off-diagonal derivative accounts for both symmetric entries. For
+gradients alone, use `quadLik::likelihood_outputs::value_gradient` in
+both constructors and supply the value and gradient for each factor. For
+known `S`, use `rescale_problem model(S, cluster)` and pass the number
+of conditional parameters to `log_likelihood()`.
+
+For shared coefficients, apply the chain rule to the combined gradient
+and Hessian. The installed agent guide shows how to check these
+derivatives.
 
 For adaptation, `log_integrand_grad()` and `log_integrand_hess()` sum
 the derivatives of the log factors with respect to the integration

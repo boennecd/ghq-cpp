@@ -25,7 +25,7 @@ int main() {
   linear_factor first(.25), second(.5);
   constexpr auto layout = likelihood_outputs::value_gradient_hessian;
   integrands::likelihood_product product({&first, &second}, layout);
-  gaussian::covariance_problem joint(arma::eye<arma::mat>(1,1), product, layout);
+  gaussian::rescale_problem joint(arma::eye<arma::mat>(1,1), product, layout);
   auto const actual = integrate(gaussian::hermite{4}, joint, mem);
   std::vector<double> const expected{4.125, .5, .25, .125,
                                     0, 1, .5, 1, 0, .25, .5, .25, 0};
@@ -37,7 +37,7 @@ int main() {
   arma::mat const covariance{{1., 0.}, {0., 1.}};
   mixed_weibull_term<true> term(arma::vec{0.8, 1.1}, arma::vec{0, 1}, 1.2,
                             arma::vec{-0.2, 0.1}, Z);
-  gaussian::rescale_problem<> model(covariance, term);
+  gaussian::rescale_problem model(covariance, term);
   gaussian::adaptive_problem adaptive(model, mem);
   auto const grid = gaussian::make_genz_keister_grid(2, 16);
   // The second column is -0.5 times the first. For v ~ N(0, 0.085),

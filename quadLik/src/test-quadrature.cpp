@@ -84,26 +84,21 @@ context("Likelihood products and Gaussian transformations") {
      m <- x[seq_along(m)]
 
      S <- matrix(0, NROW(Sigma), NROW(Sigma))
-     S[upper.tri(S, TRUE)] <- tail(x, -length(m))
-     S[lower.tri(S)] <- t(S)[lower.tri(S)]
+     S[lower.tri(S, TRUE)] <- tail(x, -length(m))
+     S[upper.tri(S)] <- t(S)[upper.tri(S)]
 
      quadLik::mixed_mult_logit_term(
      eta = e + m, Sigma = S, which_category = which_cat - 1L,
      order = 15L)
      }
-     num_grad <- numDeriv::grad(fn, c(eta, m, Sigma[upper.tri(Sigma, TRUE)]),
+     num_grad <- numDeriv::grad(fn, c(eta, m, Sigma[lower.tri(Sigma, TRUE)]),
      method.args = list(r = 6, eps = 1e-1))
 
-     d_V <- matrix(0, NROW(Sigma), NCOL(Sigma))
-     d_V[upper.tri(Sigma, TRUE)] <- tail(num_grad, 2 * 3)
-     d_V[upper.tri(Sigma)] <- d_V[upper.tri(Sigma)] / 2
-     d_V[lower.tri(Sigma)] <- t(d_V)[lower.tri(Sigma)]
-
-     c(head(num_grad, -2 * 3), d_V) |> dput()
+     num_grad |> dput()
      */
     constexpr double true_fn{0.00144470445976081},
                       eps_fn{1.29621913929005e-05},
-                   true_gr[]{-0.000235551071111068, -0.00036810547574373, -0.000423603741075054, 0.00108780516207751, -0.000445235900277989, -0.000296595402502146, -0.000419721393689893, 0.00102122464060735, -0.000233658457445976, -0.000459892629013978, -0.000139955045955368, 0.00110639788457643, -2.73599354622007e-05, 6.79282196413751e-05, 0.000152540244932557, -0.000274558297997265, 8.0948415582569e-05, 7.36936793451513e-06, 8.0948415582569e-05, -0.00014932776147236, -1.60327392355564e-05, 7.36936793451513e-06, -1.60327392355564e-05, -0.000145233384204499};
+                   true_gr[]{-0.000235551071111068, -0.00036810547574373, -0.000423603741075054, 0.00108780516207751, -0.000445235900277989, -0.000296595402502146, -0.000419721393689893, 0.00102122464060735, -0.000233658457445976, -0.000459892629013978, -0.000139955045955368, 0.00110639788457643, -2.73599354622007e-05, 6.79282196413751e-05, 0.000152540244932557, -0.000274558297997265, 0.000161896831165138, 1.473873586903026e-05, -0.00014932776147236, -3.20654784711128e-05, -0.000145233384204499};
 
     simple_mem_stack<double> mem;
     auto const dat = gaussian::hermite_rule(15);
