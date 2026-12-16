@@ -94,7 +94,7 @@ double expected_survival_term_to_R
    std::string method = "hermite"){
   simple_mem_stack<double>::scope scratch(R_mem);
   expected_survival_term<false> surv_term(eta, ws, M);
-  gaussian::rescale_problem<false> prob(Sigma, surv_term);
+  gaussian::rescale_problem prob(Sigma, surv_term);
 
   auto const res = integrate_scaled(prob, order, method, target_size, use_adaptive);
 
@@ -138,7 +138,7 @@ double mixed_mult_logit_term_to_R
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<false> logit_term(eta, which_category);
-  gaussian::rescale_problem<false> prob(Sigma, logit_term);
+  gaussian::rescale_problem prob(Sigma, logit_term);
 
   auto const res = integrate_scaled(prob, order, method, target_size, use_adaptive);
 
@@ -157,7 +157,7 @@ Rcpp::NumericVector mixed_mult_logit_term_grad
   simple_mem_stack<double>::scope scratch(R_mem);
 
   mixed_mult_logit_term<true> logit_term(eta, which_category);
-  gaussian::rescale_problem<false> prob(Sigma, logit_term);
+  gaussian::rescale_problem prob(Sigma, logit_term);
 
   auto const res = integrate_scaled(prob, order, method, target_size, use_adaptive);
 
@@ -190,7 +190,7 @@ double mixed_mult_logit_n_weibull_term
     Rcpp::stop("Supply numeric or logical event indicators");
   mixed_weibull_term<false> weibull(time, Rcpp::as<arma::vec>(event), shape, eta_weibull, Z);
   integrands::likelihood_product prob_comb({&logit, &weibull});
-  gaussian::rescale_problem<false> prob_scaled(Sigma, prob_comb);
+  gaussian::rescale_problem prob_scaled(Sigma, prob_comb);
 
   auto const res = integrate_scaled(prob_scaled, order, method, target_size, use_adaptive);
 

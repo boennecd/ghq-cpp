@@ -6,7 +6,7 @@
 
 namespace quadLik::gaussian {
 
-enum class likelihood_outputs { value_gradient, value_gradient_hessian };
+using quadLik::likelihood_outputs;
 
 /**
  * Run check_adaptive_derivatives on output zero at the random-effect points.
@@ -19,6 +19,7 @@ enum class likelihood_outputs { value_gradient, value_gradient_hessian };
  * nodes until the quadrature error is small relative to the tolerance.
  *
  * make_problem(theta) returns a problem with its parameters set to theta.
+ * The result can own the model and convert to integrand const &.
  * integrate_at(problem) returns all integrated outputs. Apply the same rule
  * on each call and rebuild any parameter-dependent transformations there.
  * For integral failures point_index is zero. For other failures it indexes
@@ -43,7 +44,9 @@ derivative_check_result check_extended_derivatives(
     throw std::length_error("the likelihood Hessian is too large");
   auto const size = 1 + n + (hessian ? n * n : 0);
 
-  auto problem = make_problem(theta);
+  // A factory may return a holder that owns the model and its factors.
+  auto storage = make_problem(theta);
+  integrand const &problem = storage;
   auto check_size = [&](integrand const &p){
     if(p.n_out() != size || p.n_vars() != problem.n_vars())
       throw std::invalid_argument("problem dimensions differ from the likelihood layout or random-effect dimension");

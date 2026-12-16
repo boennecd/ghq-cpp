@@ -80,7 +80,7 @@ context("Armadillo quadrature interface") {
       }
     } legacy;
     arma::mat covariance(1, 1, arma::fill::value(4.));
-    gaussian::rescale_problem<> model(covariance, legacy);
+    gaussian::rescale_problem model(covariance, legacy);
     simple_mem_stack<double> mem;
     double *input = mem.get(1);
     *input = 3.;

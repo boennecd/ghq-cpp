@@ -9,7 +9,7 @@ Rcpp::DataFrame profile_poisson(arma::vec beta, arma::vec y, arma::mat X,
                                 int coarse, int fine,
                                 Rcpp::IntegerVector orders, int repeats) {
   poisson_cluster cluster(beta, y, X, Z, false);
-  quadLik::gaussian::rescale_problem<> problem(Sigma, cluster);
+  quadLik::gaussian::rescale_problem problem(Sigma, cluster);
   return quadrature_benchmark::profile(problem, coarse, fine, orders, repeats);
 }'
   header <- normalizePath(path = "benchmark/profile-engine.h")
