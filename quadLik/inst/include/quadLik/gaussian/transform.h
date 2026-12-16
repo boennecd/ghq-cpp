@@ -82,6 +82,10 @@ public:
  * in lower-triangle column order. The inner eval() must return raw values,
  * gradients and (for the Hessian layout) full column-major Hessians.
  *
+ * With a gradient and no reference, eval() stores weighted second moments.
+ * integrate() calls post_process() to convert them to covariance derivatives.
+ * The Hessian and fixed-reference paths compute all derivatives at each node.
+ *
  * The inner model is borrowed. For derivative checks only, keep reference
  * fixed while varying Sigma so that the random effects at each node stay
  * fixed. The Gaussian density ratio corrects for the change in covariance.
@@ -94,6 +98,8 @@ class rescale_problem final : public integrand {
   arma::mat precision, score_map, correction;
   double offset = 0;
 
+  void set_layout(likelihood_outputs);
+  void prepare_scores(arma::mat const &S, arma::mat const &reference);
   double *rescale(double const *, simple_mem_stack<double> &) const;
   double log_ratio(double const *, size_t, double *gradient = nullptr) const;
   template<bool Hessian>

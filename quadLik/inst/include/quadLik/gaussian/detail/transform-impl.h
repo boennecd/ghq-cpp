@@ -149,6 +149,33 @@ inline arma::mat const &checked_covariance(arma::mat const &S, size_t k) {
   return S;
 }
 
+// Accumulate g(R' z) * z z' using one column for each symmetric pair.
+// Apply the triangular solves once per integral, outside the node loop.
+inline void weighted_moments(double const *points, size_t n, size_t k,
+                             double const *value, double *out) {
+  for(size_t j = 0; j < k; ++j)
+    for(size_t i = j; i < k; ++i)
+      for(size_t r = 0; r < n; ++r)
+        *out++ = value[r] * points[r+j*n] * points[r+i*n];
+}
+
+inline void covariance_gradient(double *res, double integral, arma::mat const &Sigma_chol) {
+  // For S = R' R, transform (E[g z z'] - E[g] I)/2 by R^-1 and R^-T.
+  size_t const k = Sigma_chol.n_cols;
+  arma::mat outer_int(k, k);
+  auto moment = res;
+  for(size_t j = 0; j < k; ++j) {
+    outer_int(j,j) = (*moment++ - integral) / 2;
+    for(size_t i = j + 1; i < k; ++i)
+      outer_int(i,j) = outer_int(j,i) = *moment++ / 2;
+  }
+  arma::mat const lhs = arma::solve(
+    arma::trimatu(Sigma_chol), arma::solve(arma::trimatu(Sigma_chol), outer_int).t());
+  for(size_t j = 0; j < k; ++j)
+    for(size_t i = j; i < k; ++i)
+      *res++ = i == j ? lhs(i,j) : lhs(i,j) + lhs(j,i);
+}
+
 } // namespace detail
 
 inline double rescale_problem::log_ratio(double const *x, size_t stride, double *gradient) const {
@@ -172,15 +199,26 @@ inline rescale_problem::rescale_problem(arma::mat const &S, integrand const &inn
 
 inline rescale_problem::rescale_problem(arma::mat const &S, integrand const &inner,
                                         likelihood_outputs layout):
-  rescale_problem(S, inner, layout, S) {}
+  rescale_problem(S, inner) {
+  set_layout(layout);
+  if(second) prepare_scores(S, S);
+}
 
 inline rescale_problem::rescale_problem(arma::mat const &S, integrand const &inner,
                                         likelihood_outputs layout, arma::mat const &reference):
   rescale_problem(reference, inner) {
+  set_layout(layout);
+  prepare_scores(S, reference);
+}
+
+inline void rescale_problem::set_layout(likelihood_outputs layout) {
   p = likelihood_detail::parameter_count(width, layout);
   d = p + n_vars()*(n_vars()+1)/2;
   width = likelihood_detail::output_count(d, layout);
   second = layout == likelihood_outputs::value_gradient_hessian;
+}
+
+inline void rescale_problem::prepare_scores(arma::mat const &S, arma::mat const &reference) {
   // For z ~ N(0,I), v = R' z and a = inverse(S) v = score_map z.
   auto const &R = Sigma_chol;
   if(&reference == &S || arma::approx_equal(detail::checked_covariance(S, n_vars()), reference, "absdiff", 0.)) {
@@ -220,7 +258,8 @@ inline void rescale_problem::eval
   }
   if(!d) return;
   if(second) eval_derivatives<true>(points, n_points, outs, mem);
-  else eval_derivatives<false>(points, n_points, outs, mem);
+  else if(!score_map.is_empty()) eval_derivatives<false>(points, n_points, outs, mem);
+  else detail::weighted_moments(points, n_points, n_vars(), outs, outs + n_points*(1+p));
 }
 
 template<bool Hessian>
@@ -353,7 +392,10 @@ inline void rescale_problem::log_integrand_hess
 }
 
 inline void rescale_problem::post_process(double *res, simple_mem_stack<double> &mem) const {
-  if(d) return; // Joint outputs are complete at each node.
+  if(d) {
+    if(score_map.is_empty()) detail::covariance_gradient(res + 1+p, res[0], Sigma_chol);
+    return;
+  }
   simple_mem_stack<double>::scope callback_memory(mem);
   inner_problem.post_process(res, mem);
 }
@@ -404,14 +446,7 @@ void rescale_shift_problem<comp_grad>::eval
       for(size_t i = 0; i < n_points; ++i)
         outs[i + j * n_points] = integrands[i] *  points[i + j * n_points];
 
-    // compute the weighted outer products
-    outs += n_points * n_vars();
-    size_t out_offset{};
-    for(size_t j = 0; j < n_vars(); ++j)
-      for(size_t k = 0; k <= j; ++k, ++out_offset)
-        for(size_t i = 0; i < n_points; ++i)
-          outs[i + out_offset * n_points] =
-            integrands[i] * points[i + k * n_points] * points[i + j * n_points];
+    detail::weighted_moments(points, n_points, n_vars(), integrands, outs + n_points*n_vars());
   }
 }
 
@@ -511,23 +546,7 @@ void rescale_shift_problem<comp_grad>::post_process
 
   res += n_vars();
 
-  arma::mat outer_int(n_vars(), n_vars());
-  {
-    double * res_ij{res};
-    for(arma::uword j = 0; j < outer_int.n_cols; ++j, ++res_ij){
-      for(arma::uword i = 0; i < j; ++i, ++res_ij){
-        outer_int(i, j) = *res_ij / 2;
-        outer_int(j, i) = *res_ij / 2;
-      }
-      outer_int(j, j) = (*res_ij - integral) / 2;
-    }
-  }
-  arma::mat const lhs = arma::solve
-    (arma::trimatu(Sigma_chol),
-     arma::solve(arma::trimatu(Sigma_chol), outer_int).t());
-  for(size_t j = 0; j < n_vars(); ++j)
-    for(size_t i = j; i < n_vars(); ++i)
-      *res++ = i == j ? lhs(i,j) : lhs(i,j) + lhs(j,i);
+  detail::covariance_gradient(res, integral, Sigma_chol);
 }
 
 } // namespace quadLik::gaussian
